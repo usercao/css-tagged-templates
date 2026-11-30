@@ -211,6 +211,24 @@ describe('findTemplate', () => {
     ].join('\n')
 
     expect(findTemplateAtCursor(source).template).toBeUndefined()
+
+    // Shadowing declarations sit in statements without backticks, which the walk skips.
+    for (const declaration of [
+      'const styled = { div: String.raw }',
+      'if (ready) { var styled = { div: String.raw } }',
+    ]) {
+      const shadowedSource = [
+        "import styled from 'styled-components'",
+        'function render(ready: boolean) {',
+        `  ${declaration}`,
+        '  return styled.div`',
+        `    color: red;${cursorMarker}`,
+        '  `',
+        '}',
+      ].join('\n')
+
+      expect(findTemplateAtCursor(shadowedSource).template).toBeUndefined()
+    }
   })
 
   it('recognizes styled calls, type arguments, and attrs chains', () => {

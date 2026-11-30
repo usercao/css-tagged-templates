@@ -76,8 +76,15 @@ export function analyzeTemplates(
   }
 
   const bindingNames: ReadonlySet<string> = new Set(bindings.keys())
+  const containsBacktick = createBacktickLookup(parsed.source)
 
   const visit = (node: t.Node, shadowed: ReadonlySet<string>) => {
+    // Every tagged template contains a backtick, so subtrees without one are skipped. Shadowing
+    // stays correct because scope declarations are read from the enclosing nodes.
+    if (!containsBacktick(node)) {
+      return
+    }
+
     const scopeShadowed = extendShadowed(shadowed, getScopeDeclarations(node), bindingNames)
 
     if (node.type === 'TaggedTemplateExpression') {
@@ -125,6 +132,35 @@ export function findTemplateAt(
   }
 
   return closestTemplate
+}
+
+function createBacktickLookup(source: string): (node: t.Node) => boolean {
+  const backticks: number[] = []
+
+  for (let index = source.indexOf('`'); index !== -1; index = source.indexOf('`', index + 1)) {
+    backticks.push(index)
+  }
+
+  return (node) => {
+    if (node.start == null || node.end == null) {
+      return true
+    }
+
+    let low = 0
+    let high = backticks.length
+
+    while (low < high) {
+      const middle = (low + high) >>> 1
+
+      if (backticks[middle] < node.start) {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+
+    return low < backticks.length && backticks[low] < node.end
+  }
 }
 
 function createTemplate(
