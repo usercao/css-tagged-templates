@@ -2,6 +2,12 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.0.2 - 2026-11-30
+
+### Changes
+
+- Cropped the extension icon so it no longer looks undersized in the Marketplace.
+
 ## 1.0.1 - 2026-11-30
 
 ### Performance
