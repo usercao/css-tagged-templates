@@ -2,6 +2,14 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.0.4 - 2026-11-30
+
+### Performance
+
+- CSS completion no longer lags while typing, most visibly in large files: VS Code now filters
+  the suggestions locally instead of requesting all of them again on every keystroke, and
+  property documentation is only loaded for the focused suggestion.
+
 ## 1.0.3 - 2026-11-30
 
 ### Fixes

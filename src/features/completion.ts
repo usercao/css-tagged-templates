@@ -180,7 +180,8 @@ export class CssCompletionProvider implements vscode.CompletionItemProvider {
     // VS Code filters a complete list locally while the word grows instead of requesting and
     // transferring every candidate again. The list stays incomplete only while the text can still
     // become an exact type selector, which is preselected with the typed casing.
-    const isIncomplete = selectorContext !== undefined && canBecomeTypeSelector(selectorContext.text)
+    const isIncomplete =
+      selectorContext !== undefined && canBecomeTypeSelector(selectorContext.text)
 
     return new vscode.CompletionList([...items, ...atRuleItems, ...selectorItems], isIncomplete)
   }
