@@ -2,6 +2,13 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.0.5 - 2026-11-30
+
+### Fixes
+
+- CSS property suggestions such as `flex` no longer disappear while typing a property name, which
+  left only partial matches such as `box-flex`.
+
 ## 1.0.4 - 2026-11-30
 
 ### Performance
