@@ -2,6 +2,31 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.0.1 - 2026-11-30
+
+### Performance
+
+- Typing CSS inside a template no longer reparses the whole file, and only the edited template
+  is revalidated; templates with many interpolations or colors are processed in linear time.
+- The project CSS index reuses template analysis from the editor, skips unchanged documents,
+  reads workspace files concurrently during the initial scan, and looks up custom properties
+  by name.
+- Go to Definition and Find References no longer open every result file, which also triggered
+  diagnostics for each of them.
+- Smaller, minified extension bundles (2.05 MB to 1.37 MB).
+
+### Fixes
+
+- Documents from read-only views, such as the `git:` side of a diff, no longer add duplicate
+  definitions and references to the project index.
+- Settings are re-read when a workspace folder is removed and added again.
+- The language features recover from a failed load instead of staying off until restart.
+
+### Documentation
+
+- README: Marketplace badges from badgen.net, and libraries and settings listed without
+  wrapping tables.
+
 ## 1.0.0 - 2026-11-30
 
 - First stable release; removed the Preview flag.

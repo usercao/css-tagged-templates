@@ -1,7 +1,7 @@
 # CSS Tagged Templates
 
-[![Visual Studio Marketplace version](https://img.shields.io/visual-studio-marketplace/v/usercao.css-tagged-templates)](https://marketplace.visualstudio.com/items?itemName=usercao.css-tagged-templates)
-[![Visual Studio Marketplace installs](https://img.shields.io/visual-studio-marketplace/i/usercao.css-tagged-templates)](https://marketplace.visualstudio.com/items?itemName=usercao.css-tagged-templates)
+[![Visual Studio Marketplace version](https://badgen.net/vs-marketplace/v/usercao.css-tagged-templates?label=marketplace&color=green)](https://marketplace.visualstudio.com/items?itemName=usercao.css-tagged-templates)
+[![Visual Studio Marketplace installs](https://badgen.net/vs-marketplace/i/usercao.css-tagged-templates)](https://marketplace.visualstudio.com/items?itemName=usercao.css-tagged-templates)
 [![CI](https://github.com/usercao/css-tagged-templates/actions/workflows/ci.yml/badge.svg)](https://github.com/usercao/css-tagged-templates/actions/workflows/ci.yml)
 
 CSS language features for CSS-in-JS tagged templates in VS Code.
@@ -27,20 +27,26 @@ code --install-extension usercao.css-tagged-templates
 
 ## Supported libraries
 
-| Profile             | Modules                    | Tags                                                               |
-| ------------------- | -------------------------- | ------------------------------------------------------------------ |
-| `styled-components` | `styled-components`        | `styled` (default import), `css`, `keyframes`, `createGlobalStyle` |
-| `yak`               | `@yak/react`, `@yak/solid` | `styled`, `css`, `keyframes`, `globalStyle`                        |
+- `styled-components`
+  - Modules: `styled-components`
+  - Tags: `styled` (default import), `css`, `keyframes`, `createGlobalStyle`
+- `yak`
+  - Modules: `@yak/react`, `@yak/solid`
+  - Tags: `styled`, `css`, `keyframes`, `globalStyle`
 
 Templates are recognized only when the tag is imported from an enabled module.
 
 ## Settings
 
-| Setting                                   | Default                        | Description                                   |
-| ----------------------------------------- | ------------------------------ | --------------------------------------------- |
-| `cssTaggedTemplates.validate`             | `true`                         | Enable CSS diagnostics.                       |
-| `cssTaggedTemplates.libraries`            | `["styled-components", "yak"]` | Library profiles to recognize.                |
-| `cssTaggedTemplates.projectIndex.enabled` | `true`                         | Index CSS custom properties in the workspace. |
+- `cssTaggedTemplates.validate`
+  - Enable CSS diagnostics.
+  - Default: `true`
+- `cssTaggedTemplates.libraries`
+  - Library profiles to recognize.
+  - Default: `["styled-components", "yak"]`
+- `cssTaggedTemplates.projectIndex.enabled`
+  - Index CSS custom properties in the workspace.
+  - Default: `true`
 
 ## Known limitations
 
