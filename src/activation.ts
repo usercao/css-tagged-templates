@@ -21,10 +21,9 @@ const projectIndexDocumentSelector: vscode.DocumentSelector = [
   ...hostDocumentSelector,
   { language: 'css' },
 ]
-// Template literals are strings to the TypeScript tokenizer, and VS Code leaves
-// `editor.quickSuggestions.strings` off by default, so letters must trigger completion explicitly.
-const cssCompletionTriggerCharacters =
-  'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:-@'.split('')
+// Letters need no trigger characters: VS Code skips trigger characters when the cursor ends a word
+// and quick-suggests at the start of a word instead, since template CSS is not tokenized as a string.
+const cssCompletionTriggerCharacters = [':', '-', '@']
 const diagnosticsDelayMilliseconds = 300
 const conflictWarningStateKey = 'conflictingExtensionWarningShown'
 

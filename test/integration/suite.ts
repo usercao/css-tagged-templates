@@ -1360,6 +1360,34 @@ export async function run(): Promise<void> {
     )
   })
 
+  await runCase('suggests CSS while typing a word without explicit triggers', async () => {
+    const source = styledSource('')
+    const cursorOffset = source.indexOf(cursorMarker)
+    const document = await vscode.workspace.openTextDocument({
+      language: 'typescriptreact',
+      content: source.replace(cursorMarker, ''),
+    })
+    const editor = await vscode.window.showTextDocument(document, {
+      preview: false,
+      preserveFocus: false,
+    })
+    const cursorPosition = document.positionAt(cursorOffset)
+    editor.selection = new vscode.Selection(cursorPosition, cursorPosition)
+
+    for (const character of 'colo') {
+      await vscode.commands.executeCommand('type', { text: character })
+      await new Promise<void>((resolve) => setTimeout(resolve, 100))
+    }
+
+    await vscode.commands.executeCommand('acceptSelectedSuggestion')
+    await new Promise<void>((resolve) => setTimeout(resolve, 100))
+
+    assert.ok(
+      document.getText().includes('  color: '),
+      `Expected quick suggestions to complete color, received ${document.getText()}`,
+    )
+  })
+
   await runCase('does not use pseudo fallback in declaration and at-rule contexts', async () => {
     const sourceForLine = (line: string): string =>
       [
