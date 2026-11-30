@@ -1,5 +1,5 @@
 import type { OffsetRange, Template } from '../template/types'
-import { scanCss, walkCssStructure } from './scanner'
+import { stripComments, walkCssStructure, type CssStructureSnapshot } from './scanner'
 
 type PlaceholderKind =
   | 'comment'
@@ -35,49 +35,57 @@ export function fillInterpolations(template: Template): string {
 
   const body = template.maskedBody
   const boundaries: number[] = []
-  const lineComments = template.dialect === 'scss'
-  const { protectedRanges } = scanCss(body, {
-    lineComments,
+  // One pass collects statement boundaries and the CSS state at every interpolation.
+  const { protectedRanges, snapshots } = walkCssStructure(body, {
+    lineComments: template.dialect === 'scss',
     onCode: (character, offset) => {
       if (character === ';' || character === '{' || character === '}') {
         boundaries.push(offset)
       }
       return undefined
     },
+    snapshotOffsets: template.interpolations.map((interpolation) => interpolation.start),
   })
   // Comments carry no CSS meaning, so context checks read the body with them blanked out.
-  const code = protectedRanges.reduce(
-    (text, range) =>
-      range.kind === 'comment'
-        ? text.slice(0, range.start) + ' '.repeat(range.end - range.start) + text.slice(range.end)
-        : text,
-    body,
-  )
-
-  let filled = ''
+  const code = stripComments(body, protectedRanges, true)
+  const parts: string[] = []
   let offset = 0
+  let boundaryIndex = 0
 
-  for (const interpolation of template.interpolations) {
-    filled += body.slice(offset, interpolation.start)
-    filled += createPlaceholder(
-      interpolation.end - interpolation.start,
-      getPlaceholderKind(template, code, boundaries, interpolation, lineComments),
+  template.interpolations.forEach((interpolation, index) => {
+    // Interpolations are ordered, so the next boundary only moves forward.
+    while (boundaryIndex < boundaries.length && boundaries[boundaryIndex] < interpolation.end) {
+      boundaryIndex += 1
+    }
+
+    parts.push(
+      body.slice(offset, interpolation.start),
+      createPlaceholder(
+        interpolation.end - interpolation.start,
+        getPlaceholderKind(
+          template,
+          code,
+          boundaries[boundaryIndex],
+          interpolation,
+          toContext(body, interpolation.start, snapshots[index]),
+        ),
+      ),
     )
     offset = interpolation.end
-  }
+  })
 
-  return filled + body.slice(offset)
+  parts.push(body.slice(offset))
+  return parts.join('')
 }
 
 function getPlaceholderKind(
   template: Template,
   code: string,
-  boundaries: readonly number[],
+  nextBoundary: number | undefined,
   interpolation: OffsetRange,
-  lineComments: boolean,
+  context: PlaceholderContext,
 ): PlaceholderKind {
   const body = template.maskedBody
-  const context = getContext(body, interpolation.start, lineComments)
   const previousCharacter = body[interpolation.start - 1]
   const nextCharacter = body[interpolation.end]
 
@@ -93,7 +101,6 @@ function getPlaceholderKind(
     return 'number'
   }
 
-  const nextBoundary = boundaries.find((boundary) => boundary >= interpolation.end)
   const after = code.slice(interpolation.end, nextBoundary ?? body.length)
   const lineBreak = after.search(/[\r\n]/)
   const restOfLine = lineBreak === -1 ? after : after.slice(0, lineBreak)
@@ -141,9 +148,7 @@ function acceptsDeclarations(template: Template, depth: number): boolean {
   }
 }
 
-function getContext(body: string, offset: number, lineComments: boolean): PlaceholderContext {
-  const state = walkCssStructure(body, { endOffset: offset, lineComments })
-
+function toContext(body: string, offset: number, state: CssStructureSnapshot): PlaceholderContext {
   return {
     depth: state.blocks.length,
     functions: state.functions,

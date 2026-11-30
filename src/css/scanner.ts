@@ -19,21 +19,45 @@ export interface CssScanOptions {
   lineComments?: boolean
   /** Receives every character that is CSS syntax; may return a later offset to continue from. */
   onCode?: (character: string, offset: number) => number | void
+  /**
+   * Called once per entry of `snapshotOffsets` (ascending) with the state that a scan ending at
+   * that offset would have, so one pass can answer questions about several offsets.
+   */
+  onSnapshot?: (index: number, state: Pick<CssScanResult, 'inComment' | 'quote'>) => void
+  snapshotOffsets?: readonly number[]
   /** Where scanning starts, outside any comment, string, or parentheses. */
   startOffset?: number
 }
 
 /** Walks CSS text up to `endOffset`, skipping comments and quoted strings. */
 export function scanCss(text: string, options: CssScanOptions = {}): CssScanResult {
-  const { endOffset = text.length, lineComments = false, onCode, startOffset = 0 } = options
+  const {
+    endOffset = text.length,
+    lineComments = false,
+    onCode,
+    onSnapshot,
+    snapshotOffsets = [],
+    startOffset = 0,
+  } = options
   const protectedRanges: CssProtectedRange[] = []
   let comment: 'block' | 'line' | undefined
   let quote: '"' | "'" | undefined
   let parentheses = 0
   let rangeStart = startOffset
   let offset = startOffset
+  let nextSnapshot = 0
+  const takeSnapshots = (untilOffset: number) => {
+    while (nextSnapshot < snapshotOffsets.length && snapshotOffsets[nextSnapshot] <= untilOffset) {
+      onSnapshot?.(nextSnapshot, { inComment: comment !== undefined, quote })
+      nextSnapshot += 1
+    }
+  }
 
   while (offset < endOffset) {
+    if (nextSnapshot < snapshotOffsets.length && snapshotOffsets[nextSnapshot] <= offset) {
+      takeSnapshots(offset)
+    }
+
     const character = text[offset]
     const nextCharacter = text[offset + 1]
 
@@ -100,6 +124,8 @@ export function scanCss(text: string, options: CssScanOptions = {}): CssScanResu
     offset = typeof nextOffset === 'number' && nextOffset > offset ? nextOffset : offset + 1
   }
 
+  takeSnapshots(Number.POSITIVE_INFINITY)
+
   if (comment || quote) {
     protectedRanges.push({
       end: Math.min(Math.max(offset, endOffset), text.length),
@@ -109,6 +135,34 @@ export function scanCss(text: string, options: CssScanOptions = {}): CssScanResu
   }
 
   return { inComment: comment !== undefined, protectedRanges, quote }
+}
+
+/**
+ * `text` without its comments. With `keepOffsets`, comments become spaces so every offset stays
+ * the same; otherwise they are removed.
+ */
+export function stripComments(
+  text: string,
+  protectedRanges: readonly CssProtectedRange[],
+  keepOffsets: boolean,
+): string {
+  const parts: string[] = []
+  let offset = 0
+
+  for (const range of protectedRanges) {
+    if (range.kind === 'comment') {
+      parts.push(text.slice(offset, range.start))
+
+      if (keepOffsets) {
+        parts.push(' '.repeat(range.end - range.start))
+      }
+
+      offset = range.end
+    }
+  }
+
+  parts.push(text.slice(offset))
+  return parts.join('')
 }
 
 /** Whether `offset` lies inside a comment or string of `text`. */
@@ -163,10 +217,12 @@ export interface CssStructureState {
   statementStart: number
 }
 
-export interface CssStructureOptions extends Omit<CssScanOptions, 'onCode'> {
+export interface CssStructureOptions extends Omit<CssScanOptions, 'onCode' | 'onSnapshot'> {
   /** Receives every code character together with the state before that character. */
   onCode?: (character: string, offset: number, state: Readonly<CssStructureState>) => number | void
 }
+
+export type CssStructureSnapshot = Pick<CssScanResult, 'inComment' | 'quote'> & CssStructureState
 
 const descriptorAtRuleNames = new Set([
   '@counter-style',
@@ -189,10 +245,20 @@ const keyframesAtRuleNames = new Set([
 export function walkCssStructure(
   text: string,
   options: CssStructureOptions = {},
-): CssScanResult & CssStructureState {
+): CssScanResult & CssStructureState & { snapshots: CssStructureSnapshot[] } {
   const state: CssStructureState = { blocks: [], functions: [], statement: '', statementStart: 0 }
+  const snapshots: CssStructureSnapshot[] = []
   const result = scanCss(text, {
     ...options,
+    onSnapshot: (index, scanState) => {
+      snapshots[index] = {
+        ...scanState,
+        blocks: [...state.blocks],
+        functions: [...state.functions],
+        statement: state.statement,
+        statementStart: state.statementStart,
+      }
+    },
     onCode: (character, offset) => {
       const nextOffset = options.onCode?.(character, offset, state)
 
@@ -220,7 +286,7 @@ export function walkCssStructure(
     },
   })
 
-  return { ...result, ...state }
+  return { ...result, ...state, snapshots }
 }
 
 function getBlock(statement: string): CssBlock {

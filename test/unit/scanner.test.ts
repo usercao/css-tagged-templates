@@ -32,6 +32,28 @@ describe('CSS scanner', () => {
     expect(braces.map((offset) => text[offset])).toEqual(['{', '}', '}'])
   })
 
+  it('snapshots the state that a walk ending at each offset would report', () => {
+    const text = "a { b: url(x /* c */ 'd\\'e') } @media (f) { g { h: i(j(k)) } } // l\nm"
+    const offsets = [0, 4, 11, 15, 22, 25, 31, 48, 52, 56, 63, 66, text.length]
+    const { snapshots } = walkCssStructure(text, { lineComments: true, snapshotOffsets: offsets })
+
+    offsets.forEach((offset, index) => {
+      const { blocks, functions, inComment, quote, statement, statementStart } = walkCssStructure(
+        text,
+        { endOffset: offset, lineComments: true },
+      )
+
+      expect(snapshots[index]).toEqual({
+        blocks,
+        functions,
+        inComment,
+        quote,
+        statement,
+        statementStart,
+      })
+    })
+  })
+
   it('detects offsets inside comments and strings', () => {
     const text = 'a { /* c */ content: "s" }'
 

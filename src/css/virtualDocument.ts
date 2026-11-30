@@ -3,7 +3,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument'
 
 import type { OffsetRange, Template, TemplateKind } from '../template/types'
 import { fillInterpolations } from './placeholders'
-import { getStatementEnd, walkCssStructure } from './scanner'
+import { getStatementEnd, stripComments, walkCssStructure } from './scanner'
 
 export interface VirtualCssText {
   prefixLength: number
@@ -200,13 +200,7 @@ function isValueFragment(template: Template): boolean {
     return false
   }
 
-  const code = protectedRanges
-    .filter((range) => range.kind === 'comment')
-    .reduceRight(
-      (text, range) => text.slice(0, range.start) + text.slice(range.end),
-      template.maskedBody,
-    )
-    .trim()
+  const code = stripComments(template.maskedBody, protectedRanges, false).trim()
 
   return code !== '' && !/^[-_a-z][-\w]*$/i.test(code) && !/^[&.[@>+~]/.test(code)
 }
