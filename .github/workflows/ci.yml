@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Type check
+        run: yarn check
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Format check
+        run: yarn format:check
+
+      # Unit grammar tests and integration tests share this pinned VS Code download.
+      - uses: actions/cache@v6
+        with:
+          path: .vscode-test/vscode-*
+          key: vscode-${{ runner.os }}-${{ hashFiles('test/vscodeVersion.ts') }}
+
+      - name: Unit tests
+        run: yarn test
+
+      - name: Integration tests
+        run: xvfb-run -a yarn test:integration
+
+      - name: Package VSIX
+        run: yarn package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: build/*.vsix

@@ -1,0 +1,286 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "scopeName": "css-tagged-templates.injection",
+  "injectionSelector": "L:source.ts, L:source.tsx",
+  "patterns": [
+    {
+      "name": "meta.embedded.block.css.css-tagged-templates",
+      "contentName": "source.css",
+      "begin": "(?<![_$[:alnum:].])(?:(?:[_$[:alpha:]][_$[:alnum:]]*)\\s*\\.\\s*)?(styled)(?:\\s*\\.\\s*[_$[:alpha:]][_$[:alnum:]]*(?:\\s*<[^`\\n]*?\\b(any|bigint|boolean|never|null|number|object|string|symbol|undefined|unknown|void)\\b[^`\\n]*>|\\s*<[^`\\n]*>)?|\\s*\\[\\s*['\"][^'\"`\\n]+['\"]\\s*\\](?:\\s*<[^`\\n]*?\\b(any|bigint|boolean|never|null|number|object|string|symbol|undefined|unknown|void)\\b[^`\\n]*>|\\s*<[^`\\n]*>)?|\\s*\\([^`\\n]*\\)(?:\\s*<[^`\\n]*?\\b(any|bigint|boolean|never|null|number|object|string|symbol|undefined|unknown|void)\\b[^`\\n]*>|\\s*<[^`\\n]*>)?)(?:\\s*\\.\\s*attrs(?:\\s*<[^`\\n]*?\\b(any|bigint|boolean|never|null|number|object|string|symbol|undefined|unknown|void)\\b[^`\\n]*>|\\s*<[^`\\n]*>)?\\s*\\([^`\\n]*\\))*\\s*(`)",
+      "beginCaptures": {
+        "1": {
+          "name": "entity.name.function.tagged-template.css-tagged-templates"
+        },
+        "2": {
+          "name": "support.type.primitive.ts"
+        },
+        "3": {
+          "name": "support.type.primitive.ts"
+        },
+        "4": {
+          "name": "support.type.primitive.ts"
+        },
+        "5": {
+          "name": "support.type.primitive.ts"
+        },
+        "6": {
+          "name": "punctuation.definition.string.template.begin.css-tagged-templates"
+        }
+      },
+      "end": "`",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.template.end.css-tagged-templates"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#interpolation-ts"
+        },
+        {
+          "include": "#root-selector"
+        },
+        {
+          "include": "#root-incomplete-selector"
+        },
+        {
+          "include": "#root-declaration"
+        },
+        {
+          "include": "source.css"
+        }
+      ]
+    },
+    {
+      "name": "meta.embedded.block.css.css-tagged-templates",
+      "contentName": "source.css",
+      "begin": "(?<![_$[:alnum:].])(?:(?:[_$[:alpha:]][_$[:alnum:]]*)\\s*\\.\\s*)?(createGlobalStyle|globalStyle|css)\\s*(`)",
+      "beginCaptures": {
+        "1": {
+          "name": "entity.name.function.tagged-template.css-tagged-templates"
+        },
+        "2": {
+          "name": "punctuation.definition.string.template.begin.css-tagged-templates"
+        }
+      },
+      "end": "`",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.template.end.css-tagged-templates"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#interpolation-ts"
+        },
+        {
+          "include": "#root-selector"
+        },
+        {
+          "include": "#root-incomplete-selector"
+        },
+        {
+          "include": "#root-declaration"
+        },
+        {
+          "include": "source.css"
+        }
+      ]
+    },
+    {
+      "name": "meta.embedded.block.css.css-tagged-templates",
+      "contentName": "source.css",
+      "begin": "(?<![_$[:alnum:].])(?:(?:[_$[:alpha:]][_$[:alnum:]]*)\\s*\\.\\s*)?(keyframes)\\s*(`)",
+      "beginCaptures": {
+        "1": {
+          "name": "entity.name.function.tagged-template.css-tagged-templates"
+        },
+        "2": {
+          "name": "punctuation.definition.string.template.begin.css-tagged-templates"
+        }
+      },
+      "end": "`",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.template.end.css-tagged-templates"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#interpolation-ts"
+        },
+        {
+          "include": "#keyframe-step"
+        },
+        {
+          "include": "#root-selector"
+        },
+        {
+          "include": "#root-incomplete-selector"
+        },
+        {
+          "include": "#root-declaration"
+        },
+        {
+          "include": "source.css"
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "keyframe-step": {
+      "patterns": [
+        {
+          "name": "meta.keyframe-step.css",
+          "begin": "(?m)^(\\s*)(from|to)(\\s*)(\\{)",
+          "beginCaptures": {
+            "2": {
+              "name": "entity.other.keyframe-offset.css"
+            },
+            "4": {
+              "name": "punctuation.section.property-list.begin.bracket.curly.css"
+            }
+          },
+          "end": "(\\})|(?=`)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.section.property-list.end.bracket.curly.css"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation-ts"
+            },
+            {
+              "include": "source.css#rule-list-innards"
+            }
+          ]
+        },
+        {
+          "name": "meta.keyframe-step.css",
+          "begin": "(?m)^(\\s*)((?:\\d+(?:\\.\\d+)?%)(?:\\s*,\\s*\\d+(?:\\.\\d+)?%)*)(\\s*)(\\{)",
+          "beginCaptures": {
+            "2": {
+              "name": "entity.other.keyframe-offset.percentage.css"
+            },
+            "4": {
+              "name": "punctuation.section.property-list.begin.bracket.curly.css"
+            }
+          },
+          "end": "(\\})|(?=`)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.section.property-list.end.bracket.curly.css"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation-ts"
+            },
+            {
+              "include": "source.css#rule-list-innards"
+            }
+          ]
+        }
+      ]
+    },
+    "root-selector": {
+      "begin": "(?m)^(?=\\s*(?:[^{}\\n]*)(?:::[-_a-zA-Z][-_a-zA-Z0-9]*|:[-_a-zA-Z][-_a-zA-Z0-9]*)(?:[^{}\\n]*)\\{)",
+      "end": "(?=\\{)",
+      "name": "meta.selector.css",
+      "patterns": [
+        {
+          "include": "source.css#selector-innards"
+        }
+      ]
+    },
+    "root-incomplete-selector": {
+      "begin": "(?m)^(\\s*)(?=[a-zA-Z][-_a-zA-Z0-9]*(?::(?:active|any-link|checked|disabled|empty|enabled|first|(?:first|last|only)-(?:child|of-type)|focus|focus-visible|focus-within|fullscreen|host|hover|in-range|indeterminate|invalid|left|link|optional|out-of-range|read-only|read-write|required|right|root|scope|target|unresolved|valid|visited)(?![-_a-zA-Z0-9])|::?(?:after|before|first-letter|first-line|backdrop|content|grammar-error|marker|placeholder|selection|shadow|spelling-error)(?![-_a-zA-Z0-9])|:(?:dir|lang|not|has|matches|where|is|nth-(?:last-)?(?:child|of-type))\\()[^{};\\n]*$)",
+      "end": "$",
+      "name": "meta.selector.css",
+      "patterns": [
+        {
+          "include": "source.css#selector-innards"
+        }
+      ]
+    },
+    "interpolation-ts": {
+      "name": "meta.embedded.line.ts",
+      "begin": "\\$\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.css-tagged-templates"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.css-tagged-templates"
+        }
+      },
+      "patterns": [
+        {
+          "include": "source.ts#expression"
+        }
+      ]
+    },
+    "root-declaration": {
+      "patterns": [
+        {
+          "name": "meta.property-list.css-tagged-templates",
+          "contentName": "meta.property-value.css",
+          "begin": "(?m)^(\\s*)(--[-_a-zA-Z][-_a-zA-Z0-9]*)(\\s*:\\s*)",
+          "beginCaptures": {
+            "2": {
+              "name": "variable.css"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.css"
+            }
+          },
+          "end": "(;)|(?=\\n|`|\\})",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.terminator.rule.css"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation-ts"
+            },
+            {
+              "include": "source.css#property-values"
+            }
+          ]
+        },
+        {
+          "name": "meta.property-list.css-tagged-templates",
+          "contentName": "meta.property-value.css",
+          "begin": "(?m)^(\\s*)([a-zA-Z-]+)(\\s*:\\s*)",
+          "beginCaptures": {
+            "2": {
+              "name": "meta.property-name.css support.type.property-name.css"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.css"
+            }
+          },
+          "end": "(;)|(?=\\n|`|\\})",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.terminator.rule.css"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#interpolation-ts"
+            },
+            {
+              "include": "source.css#property-values"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

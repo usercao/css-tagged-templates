@@ -1,0 +1,24 @@
+.git/**
+.docs.local/**
+.github/**
+.gitignore
+.vscode/**
+.yarnrc.yml
+docs/**
+!docs/images/icon.png
+scripts/**
+src/**
+test/**
+.vscode-test/**
+oxc.config.ts
+tsconfig.json
+tsdown.config.ts
+tsdown.tests.config.ts
+*.vsix
+.yarn/*
+.tmp/**
+yarn.lock
+node_modules/**
+
+# Generated package artifacts
+build/**

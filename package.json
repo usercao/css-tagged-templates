@@ -1,0 +1,142 @@
+{
+  "name": "css-tagged-templates",
+  "displayName": "CSS Tagged Templates",
+  "version": "0.1.1",
+  "description": "CSS syntax highlighting, folding, IntelliSense, and diagnostics for CSS-in-JS tagged templates.",
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "css",
+    "css-in-js",
+    "styled-components",
+    "syntax-highlighting",
+    "tagged-template"
+  ],
+  "homepage": "https://github.com/usercao/css-tagged-templates#readme",
+  "bugs": {
+    "url": "https://github.com/usercao/css-tagged-templates/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/usercao/css-tagged-templates.git"
+  },
+  "publisher": "usercao",
+  "type": "module",
+  "main": "./dist/activation.mjs",
+  "scripts": {
+    "build": "yarn generate:grammars && tsdown",
+    "check": "tsc --noEmit",
+    "format": "oxc fmt .",
+    "format:check": "oxc fmt --check .",
+    "generate:grammars": "node scripts/generateGrammars.ts",
+    "generate:grammars:check": "node scripts/generateGrammars.ts --check",
+    "lint": "oxc lint .",
+    "lint:fix": "oxc lint --fix .",
+    "package": "node scripts/packageExtension.ts",
+    "release": "vsce publish --no-yarn --no-dependencies",
+    "test": "yarn generate:grammars:check && vitest run",
+    "test:integration": "yarn build && yarn test:integration:build && node ./.vscode-test/compiled/runTests.mjs",
+    "test:integration:build": "tsdown --config tsdown.tests.config.ts",
+    "verify": "yarn check && yarn test && yarn test:integration && yarn package",
+    "vscode:prepublish": "yarn build"
+  },
+  "dependencies": {
+    "@babel/parser": "^8",
+    "color-name": "^2.1.1",
+    "vscode-css-languageservice": "^6.3.10",
+    "vscode-languageserver-textdocument": "^1.0.16"
+  },
+  "devDependencies": {
+    "@babel/types": "^8",
+    "@types/color-name": "^2.0.0",
+    "@types/node": "^24",
+    "@types/vscode": "^1.146.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "oxc-kit": "^0.8.3",
+    "tsdown": "^0.23.7",
+    "typescript": "^6",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2"
+  },
+  "contributes": {
+    "configuration": {
+      "title": "CSS Tagged Templates",
+      "properties": {
+        "cssTaggedTemplates.validate": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Enable CSS diagnostics inside statically recognized CSS tagged templates. This does not affect CSS completion or hover."
+        },
+        "cssTaggedTemplates.projectIndex.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "Index CSS custom properties across the workspace for completion, Go to Definition, Find References, and hover inside tagged templates and CSS files."
+        },
+        "cssTaggedTemplates.libraries": {
+          "type": "array",
+          "default": [
+            "styled-components",
+            "yak"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "styled-components",
+              "yak"
+            ]
+          },
+          "uniqueItems": true,
+          "scope": "resource",
+          "markdownDescription": "Select the CSS-in-JS template library profiles recognized by this extension. The `yak` profile supports `@yak/react` and `@yak/solid` imports."
+        }
+      }
+    },
+    "grammars": [
+      {
+        "scopeName": "css-tagged-templates.injection",
+        "path": "./syntaxes/typescript.injection.json",
+        "injectTo": [
+          "source.ts",
+          "source.tsx"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.line.ts": "typescript",
+          "meta.embedded.line.tsx": "typescriptreact",
+          "source.css": "css"
+        }
+      },
+      {
+        "scopeName": "css-tagged-templates-js.injection",
+        "path": "./syntaxes/javascript.injection.json",
+        "injectTo": [
+          "source.js",
+          "source.js.jsx"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.line.js": "javascript",
+          "source.css": "css"
+        }
+      }
+    ]
+  },
+  "activationEvents": [
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact"
+  ],
+  "icon": "docs/images/icon.png",
+  "preview": true,
+  "engines": {
+    "node": ">=24.22.0",
+    "vscode": "^1.146.0"
+  },
+  "packageManager": "yarn@4.19.0"
+}
