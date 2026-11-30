@@ -18,6 +18,7 @@ import {
 import { createVirtualCssText, mapVirtualRangeToSourceOffsets } from '../../src/css/virtualDocument'
 import { getTemplateLibraryProfiles } from '../../src/libraries/profiles'
 import { TemplateCache } from '../../src/template/cache'
+import { analyzeTemplates } from '../../src/template/locate'
 import { findTemplate } from './helpers'
 
 const cursorMarker = '/*cursor*/'
@@ -653,6 +654,76 @@ describe('TemplateCache', () => {
       ),
     ).toBeUndefined()
     expect(parseSpy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TemplateCache static text edits', () => {
+  const uri = 'file:///static.tsx'
+  const source = [
+    "import styled, { css } from 'styled-components'",
+    'const First = styled.div`',
+    '  color: red;',
+    '  ${({ active }) => active && css`background: blue;`}',
+    '  margin: 0;',
+    '`',
+    'const Second = css`padding: ${gap}px;`',
+  ].join('\n')
+  const document = (text: string, version: number) => ({
+    languageId: 'typescriptreact',
+    source: text,
+    uri,
+    version,
+  })
+
+  it('moves templates without parsing when only static template text changes', () => {
+    const cache = new TemplateCache()
+    const edits: [string, string][] = [
+      ['color: red;', 'color: red; col'],
+      ['red; col', 'red; colo'],
+      ['margin: 0;', 'margin:0;'],
+      ['padding: ', 'padding:'],
+    ]
+    let text = source
+
+    cache.findTemplates(document(text, 1))
+    edits.forEach(([from, to], index) => {
+      text = text.replace(from, to)
+      parseSpy.mockClear()
+      const templates = cache.findTemplates(document(text, index + 2))
+
+      expect(parseSpy).not.toHaveBeenCalled()
+      expect(templates).toEqual(analyzeTemplates(text, 'typescriptreact'))
+    })
+  })
+
+  it('reparses edits that can change what a parse finds', () => {
+    for (const edited of [
+      source.replace('color: red;', 'color: ${red};'),
+      // Inside an interpolation of the outer template, even when it is a nested template's text.
+      source.replace('background: blue;', 'background: blu;'),
+      source.replace('color: red;', 'color: `red;'),
+      source.replace('margin: 0;', 'margin: 0;\\'),
+      source.replace('active && css', 'active || css'),
+      source.replace('const Second', 'const Third'),
+    ]) {
+      const cache = new TemplateCache()
+
+      cache.findTemplates(document(source, 1))
+      parseSpy.mockClear()
+      cache.findTemplates(document(edited, 2))
+      expect(parseSpy).toHaveBeenCalled()
+    }
+  })
+
+  it('reparses edits in templates that were only shifted past a parse error', () => {
+    const cache = new TemplateCache()
+    const broken = `${source}\nconst broken = (`
+
+    cache.findTemplates(document(source, 1))
+    cache.findTemplates(document(broken, 2))
+    parseSpy.mockClear()
+    cache.findTemplates(document(broken.replace('margin: 0;', 'margin: 1;'), 3))
+    expect(parseSpy).toHaveBeenCalled()
   })
 })
 

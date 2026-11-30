@@ -4,6 +4,8 @@ import { analyzeTemplates, findTemplateAt } from './locate'
 import type { OffsetRange, Template, TemplateDocument } from './types'
 
 interface CacheEntry {
+  /** The templates match a successful parse of `source`, rather than one shifted past an error. */
+  isParsed: boolean
   languageId: string
   profileKey: string
   source: string
@@ -51,16 +53,31 @@ export class TemplateCache {
       return cached.templates
     }
 
-    const analyzed = analyzeTemplates(document.source, document.languageId, templateLibraries)
     const canReusePrevious =
       cached && cached.languageId === document.languageId && cached.profileKey === profileKey
+    // Typing CSS only changes the static text of one template, which cannot change what a parse
+    // would find, so the templates are moved along with the edit instead of reparsing. This is
+    // only safe for text that a successful parse confirmed as template text.
+    const shifted =
+      canReusePrevious && cached.isParsed
+        ? shiftTemplatesForStaticTextEdit(cached.source, cached.templates, document.source)
+        : undefined
+    const analyzed =
+      shifted ?? analyzeTemplates(document.source, document.languageId, templateLibraries)
     // Incomplete code is the normal state while typing; keep the last known templates usable by
     // moving them along with the edit until the document parses again.
     const templates =
       analyzed ??
-      (canReusePrevious ? shiftTemplates(cached.source, cached.templates, document.source) : [])
+      (canReusePrevious
+        ? shiftTemplates(
+            getSourceEdit(cached.source, document.source),
+            cached.templates,
+            document.source,
+          )
+        : [])
 
     this.entries.set(document.uri, {
+      isParsed: analyzed !== undefined,
       languageId: document.languageId,
       profileKey,
       source: document.source,
@@ -76,16 +93,47 @@ export class TemplateCache {
   }
 }
 
+interface SourceEdit {
+  /** The edit touches a backtick, a backslash, or `${`, so template boundaries may move. */
+  changesTemplateStructure: boolean
+  delta: number
+  nextEnd: number
+  previousEnd: number
+  start: number
+}
+
 /**
- * Maps templates found in `previousSource` onto `nextSource`, treating the difference between the
- * two texts as a single edit. Templates touched in a way that could change their structure are
- * dropped.
+ * Templates shifted past an edit that lies entirely in the static text of one template, or
+ * `undefined` when the edit could change what a parse finds.
  */
-function shiftTemplates(
+function shiftTemplatesForStaticTextEdit(
   previousSource: string,
   templates: readonly Template[],
   nextSource: string,
-): Template[] {
+): readonly Template[] | undefined {
+  if (previousSource === nextSource) {
+    return templates
+  }
+
+  const edit = getSourceEdit(previousSource, nextSource)
+
+  if (
+    edit.changesTemplateStructure ||
+    !templates.some(
+      (template) => edit.start >= template.bodyStart && edit.previousEnd <= template.bodyEnd,
+    )
+  ) {
+    return undefined
+  }
+
+  const shifted = shiftTemplates(edit, templates, nextSource)
+
+  // A dropped template means the edit reached an interpolation, which may hold code or templates.
+  return shifted.length === templates.length ? shifted : undefined
+}
+
+/** The difference between two texts as a single edit. */
+function getSourceEdit(previousSource: string, nextSource: string): SourceEdit {
   const maxCommonLength = Math.min(previousSource.length, nextSource.length)
   let editStart = 0
 
@@ -105,12 +153,26 @@ function shiftTemplates(
 
   const previousEditEnd = previousSource.length - suffixLength
   const nextEditEnd = nextSource.length - suffixLength
-  const delta = nextSource.length - previousSource.length
-  const changesTemplateStructure =
-    /[`\\]/.test(previousSource.slice(editStart, previousEditEnd)) ||
-    /[`\\]/.test(nextSource.slice(editStart, nextEditEnd)) ||
-    previousSource.slice(Math.max(editStart - 1, 0), previousEditEnd + 1).includes('${') ||
-    nextSource.slice(Math.max(editStart - 1, 0), nextEditEnd + 1).includes('${')
+
+  return {
+    changesTemplateStructure:
+      /[`\\]/.test(previousSource.slice(editStart, previousEditEnd)) ||
+      /[`\\]/.test(nextSource.slice(editStart, nextEditEnd)) ||
+      previousSource.slice(Math.max(editStart - 1, 0), previousEditEnd + 1).includes('${') ||
+      nextSource.slice(Math.max(editStart - 1, 0), nextEditEnd + 1).includes('${'),
+    delta: nextSource.length - previousSource.length,
+    nextEnd: nextEditEnd,
+    previousEnd: previousEditEnd,
+    start: editStart,
+  }
+}
+
+/**
+ * Maps templates onto the text after `edit`. Templates touched in a way that could change their
+ * structure are dropped.
+ */
+function shiftTemplates(edit: SourceEdit, templates: readonly Template[], nextSource: string) {
+  const { changesTemplateStructure, delta, previousEnd: previousEditEnd, start: editStart } = edit
 
   return templates.flatMap((template): Template[] => {
     const openingBacktick = template.bodyStart - 1
