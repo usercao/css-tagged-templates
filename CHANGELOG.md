@@ -2,6 +2,14 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.0.3 - 2026-11-30
+
+### Fixes
+
+- Keyframes names in `animation` values and property names in `transition` and `will-change`
+  values are now highlighted, including in nested rules and values that span several lines.
+- The generated TextMate grammars pass validation against their `$schema`.
+
 ## 1.0.2 - 2026-11-30
 
 ### Changes
