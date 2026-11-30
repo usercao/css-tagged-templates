@@ -1388,6 +1388,47 @@ export async function run(): Promise<void> {
     )
   })
 
+  await runCase('keeps property suggestions while typing past a complete list', async () => {
+    const source = [
+      "import styled from 'styled-components'",
+      'const Header = styled.header`',
+      '  nav {',
+      '    .box {',
+      '      div {',
+      '        display: flex;',
+      `        ${cursorMarker}`,
+      '      }',
+      '    }',
+      '  }',
+      '`',
+    ].join('\n')
+    const cursorOffset = source.indexOf(cursorMarker)
+    const document = await vscode.workspace.openTextDocument({
+      language: 'typescriptreact',
+      content: source.replace(cursorMarker, ''),
+    })
+    const editor = await vscode.window.showTextDocument(document, {
+      preview: false,
+      preserveFocus: false,
+    })
+    const cursorPosition = document.positionAt(cursorOffset)
+    editor.selection = new vscode.Selection(cursorPosition, cursorPosition)
+
+    // The list requested at `fl` is complete, so VS Code filters `flex` locally.
+    for (const character of 'flex') {
+      await vscode.commands.executeCommand('type', { text: character })
+      await new Promise<void>((resolve) => setTimeout(resolve, 100))
+    }
+
+    await vscode.commands.executeCommand('acceptSelectedSuggestion')
+    await new Promise<void>((resolve) => setTimeout(resolve, 100))
+
+    assert.ok(
+      document.getText().includes('        flex: '),
+      `Expected quick suggestions to complete flex, received ${document.getText()}`,
+    )
+  })
+
   await runCase('does not use pseudo fallback in declaration and at-rule contexts', async () => {
     const sourceForLine = (line: string): string =>
       [

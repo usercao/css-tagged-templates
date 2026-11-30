@@ -516,19 +516,13 @@ function toCompletionItem(
 
     completion.range = range
     completion.insertText = toInsertText(textEdit.newText, item.insertTextFormat)
-    const replacementText = document.getText(range)
-    const filterText = item.filterText ?? item.label
-
-    completion.filterText = filterText.toLowerCase().startsWith(replacementText.toLowerCase())
-      ? replacementText
-      : item.filterText
   } else if (item.insertText) {
     completion.insertText = toInsertText(item.insertText, item.insertTextFormat)
   }
 
   completion.detail = item.detail
   setLazyDocumentation(completion, item.documentation)
-  completion.filterText ??= item.filterText
+  completion.filterText = item.filterText
   completion.preselect = item.preselect
   completion.command = item.command
   completion.sortText = `!${item.sortText ?? item.label}`
