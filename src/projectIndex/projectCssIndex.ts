@@ -266,15 +266,9 @@ export function findCssCustomPropertyAtOffset(
     start -= 1
   }
 
-  const match = /^--[-_a-zA-Z][-_a-zA-Z0-9]*/.exec(source.slice(start))
+  const token = readCustomProperty(source, start)
 
-  if (!match) {
-    return undefined
-  }
-
-  const end = start + match[0].length
-
-  return offset >= start && offset <= end ? { end, name: match[0], start } : undefined
+  return token && offset <= token.end ? token : undefined
 }
 
 /**
@@ -541,8 +535,16 @@ function compareLocations(
   return left.relativePath.localeCompare(right.relativePath) || left.start - right.start
 }
 
+// Sticky, so a match is tried only at `lastIndex` without slicing the source.
+const customPropertyExpression = /--[-_a-zA-Z][-_a-zA-Z0-9]*/y
+
 function readCustomProperty(source: string, start: number): CssCustomPropertyToken | undefined {
-  const match = /^--[-_a-zA-Z][-_a-zA-Z0-9]*/.exec(source.slice(start))
+  if (source[start] !== '-' || source[start + 1] !== '-') {
+    return undefined
+  }
+
+  customPropertyExpression.lastIndex = start
+  const match = customPropertyExpression.exec(source)
 
   return match ? { end: start + match[0].length, name: match[0], start } : undefined
 }
