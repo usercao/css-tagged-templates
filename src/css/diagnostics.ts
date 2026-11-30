@@ -112,6 +112,7 @@ function findStrayClosingBrace(body: string, lineComments: boolean): number | un
 }
 
 let knownProperties: ReadonlySet<string> | undefined
+const keyframesExpression = /@(?:-[a-z]+-)?keyframes(?![-\w])/i
 
 /**
  * The CSS language service does not report unknown properties inside `@keyframes` blocks, which
@@ -125,6 +126,11 @@ function lintKeyframeProperties(document: VirtualCssDocument['document']): CssDi
   )
 
   const text = document.getText()
+
+  if (!keyframesExpression.test(text)) {
+    return []
+  }
+
   const diagnostics: CssDiagnostic[] = []
 
   walkCssStructure(text, {

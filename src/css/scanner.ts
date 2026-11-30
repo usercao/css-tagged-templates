@@ -19,17 +19,19 @@ export interface CssScanOptions {
   lineComments?: boolean
   /** Receives every character that is CSS syntax; may return a later offset to continue from. */
   onCode?: (character: string, offset: number) => number | void
+  /** Where scanning starts, outside any comment, string, or parentheses. */
+  startOffset?: number
 }
 
 /** Walks CSS text up to `endOffset`, skipping comments and quoted strings. */
 export function scanCss(text: string, options: CssScanOptions = {}): CssScanResult {
-  const { endOffset = text.length, lineComments = false, onCode } = options
+  const { endOffset = text.length, lineComments = false, onCode, startOffset = 0 } = options
   const protectedRanges: CssProtectedRange[] = []
   let comment: 'block' | 'line' | undefined
   let quote: '"' | "'" | undefined
   let parentheses = 0
-  let rangeStart = 0
-  let offset = 0
+  let rangeStart = startOffset
+  let offset = startOffset
 
   while (offset < endOffset) {
     const character = text[offset]
@@ -127,8 +129,9 @@ export function getStatementEnd(
 ): ';' | '{' | '}' | undefined {
   let end: ';' | '{' | '}' | undefined
 
-  scanCss(text.slice(offset), {
+  scanCss(text, {
     lineComments,
+    startOffset: offset,
     onCode: (character) => {
       if (character === ';' || character === '{' || character === '}') {
         end = character

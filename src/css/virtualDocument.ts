@@ -148,6 +148,10 @@ export function hasOverlappingEdits(edits: readonly { range: OffsetRange }[]): b
  * selector, which accepts both declarations and rules. Top-level and statement forms are kept.
  */
 function rewriteNestedLayers(body: string, template: Template): string {
+  if (!/@layer(?![-\w])/i.test(body)) {
+    return body
+  }
+
   const wrapperDepth = template.kind === 'declarations' ? 1 : 0
   const lineComments = template.dialect === 'scss'
   const layerStarts: number[] = []
