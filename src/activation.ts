@@ -248,6 +248,17 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
         preloadProjectIndex(editor.document)
       }
     }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      // Folder configurations are cached by folder URI, which a removed and re-added folder reuses.
+      clearConfigurationCache()
+      templateImportCandidates.clear()
+
+      const runtime = languageRuntime.current
+
+      if (runtime) {
+        refreshDiagnostics(runtime)
+      }
+    }),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(projectIndexEnabledConfiguration)) {
         clearConfigurationCache()
