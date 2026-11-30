@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   getCSSLanguageService,
   type Diagnostic as CssDiagnostic,
@@ -7,9 +7,11 @@ import {
 
 import { getMappedCssDiagnostics } from '../../src/css/diagnostics'
 import {
+  getVirtualCssDocument,
   mapTemplateRangeToVirtualCssRange,
   type VirtualCssDocument,
 } from '../../src/css/virtualDocument'
+import { analyzeTemplates } from '../../src/template/locate'
 import { virtualCssFor, templateAt } from './helpers'
 
 const cssLanguageService = getCSSLanguageService()
@@ -42,6 +44,36 @@ function cssDiagnostic(
 }
 
 describe('CSS diagnostics', () => {
+  it('validates templates with the same CSS once and maps each to its own position', () => {
+    const source = [
+      "import styled from 'styled-components'",
+      'const A = styled.div`colro: red;`',
+      'const B = styled.span`colro: red;`',
+    ].join('\n')
+    const templates = analyzeTemplates(source, 'typescriptreact') ?? []
+    const [first, second] = templates.map((template) => getVirtualCssDocument(template))
+    const doValidation = vi.spyOn(cssLanguageService, 'doValidation')
+
+    try {
+      const ranges = [first, second].map((virtualCss) =>
+        getMappedCssDiagnostics(cssLanguageService, virtualCss).map(({ range }) =>
+          source.slice(range.start, range.end),
+        ),
+      )
+      const starts = [first, second].map(
+        (virtualCss) => getMappedCssDiagnostics(cssLanguageService, virtualCss)[0].range.start,
+      )
+
+      expect(templates).toHaveLength(2)
+      expect(first.document).toBe(second.document)
+      expect(doValidation).toHaveBeenCalledTimes(1)
+      expect(ranges).toEqual([['colro'], ['colro']])
+      expect(starts).toEqual([source.indexOf('colro'), source.lastIndexOf('colro')])
+    } finally {
+      doValidation.mockRestore()
+    }
+  })
+
   it('maps CSS Language Service diagnostics from static template text back to the host document', () => {
     const source = styledSource('colro: red;')
     const template = templateAt(source, 'colro')

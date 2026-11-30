@@ -15,33 +15,49 @@ export interface MappedCssDiagnostic {
   range: OffsetRange
 }
 
-// Virtual documents are cached per template, so diagnostics and quick fixes validate only once.
-const mappedDiagnostics = new WeakMap<VirtualCssDocument['document'], MappedCssDiagnostic[]>()
+// Virtual documents are shared by templates with the same content, so validation runs once per
+// document, while the mapping to source offsets depends on the template position.
+const virtualDiagnostics = new WeakMap<VirtualCssDocument['document'], CssDiagnostic[]>()
+const mappedDiagnostics = new WeakMap<VirtualCssDocument, MappedCssDiagnostic[]>()
 
 export function getMappedCssDiagnostics(
   cssLanguageService: LanguageService,
   virtualCss: VirtualCssDocument,
 ): MappedCssDiagnostic[] {
-  let diagnostics = mappedDiagnostics.get(virtualCss.document)
+  let diagnostics = mappedDiagnostics.get(virtualCss)
 
   if (!diagnostics) {
-    diagnostics = computeMappedCssDiagnostics(cssLanguageService, virtualCss)
-    mappedDiagnostics.set(virtualCss.document, diagnostics)
+    diagnostics = mapCssDiagnostics(
+      getVirtualDiagnostics(cssLanguageService, virtualCss),
+      virtualCss,
+    )
+    mappedDiagnostics.set(virtualCss, diagnostics)
   }
 
   return diagnostics
 }
 
-function computeMappedCssDiagnostics(
+function getVirtualDiagnostics(
   cssLanguageService: LanguageService,
+  { document }: VirtualCssDocument,
+): CssDiagnostic[] {
+  let diagnostics = virtualDiagnostics.get(document)
+
+  if (!diagnostics) {
+    diagnostics = [
+      ...cssLanguageService.doValidation(document, getStylesheet(cssLanguageService, document)),
+      ...lintKeyframeProperties(document),
+    ]
+    virtualDiagnostics.set(document, diagnostics)
+  }
+
+  return diagnostics
+}
+
+function mapCssDiagnostics(
+  diagnostics: readonly CssDiagnostic[],
   virtualCss: VirtualCssDocument,
 ): MappedCssDiagnostic[] {
-  const stylesheet = getStylesheet(cssLanguageService, virtualCss.document)
-  const diagnostics = [
-    ...cssLanguageService.doValidation(virtualCss.document, stylesheet),
-    ...lintKeyframeProperties(virtualCss.document),
-  ]
-
   return diagnostics.flatMap((diagnostic) => {
     const range =
       mapVirtualCssRangeToTemplateOffsets(diagnostic.range, virtualCss) ??

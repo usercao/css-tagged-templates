@@ -1,6 +1,7 @@
 import type { Range as CssRange } from 'vscode-css-languageservice'
 import { TextDocument } from 'vscode-languageserver-textdocument'
 
+import { virtualDocumentScheme } from '../constants'
 import type { OffsetRange, Template, TemplateKind } from '../template/types'
 import { fillInterpolations } from './placeholders'
 import { getStatementEnd, stripComments, walkCssStructure } from './scanner'
@@ -77,6 +78,69 @@ export function createVirtualCssDocument(
     prefixLength,
     template,
   }
+}
+
+interface SharedVirtualCss {
+  document: TextDocument
+  prefixLength: number
+}
+
+const virtualCssByTemplate = new WeakMap<Template, VirtualCssDocument>()
+/** Least recently used last; templates with the same content share one parsed document. */
+const sharedVirtualCss = new Map<string, SharedVirtualCss>()
+const maxSharedVirtualCss = 256
+let nextSharedVirtualCssId = 0
+
+/**
+ * The virtual document of a template. Every successful parse creates new template objects, so
+ * documents are shared by content: an edit then only reparses and revalidates the templates whose
+ * CSS it changed. Results that depend on the template position are cached per returned object.
+ */
+export function getVirtualCssDocument(template: Template): VirtualCssDocument {
+  let virtualCss = virtualCssByTemplate.get(template)
+
+  if (virtualCss) {
+    return virtualCss
+  }
+
+  const key = getTemplateContentKey(template)
+  let shared = sharedVirtualCss.get(key)
+
+  if (shared) {
+    sharedVirtualCss.delete(key)
+  } else {
+    const { prefixLength, text } = createVirtualCssText(template)
+
+    nextSharedVirtualCssId += 1
+    shared = {
+      document: TextDocument.create(
+        `${virtualDocumentScheme}:/${nextSharedVirtualCssId}.${template.dialect}`,
+        template.dialect,
+        1,
+        text,
+      ),
+      prefixLength,
+    }
+
+    if (sharedVirtualCss.size >= maxSharedVirtualCss) {
+      sharedVirtualCss.delete(sharedVirtualCss.keys().next().value as string)
+    }
+  }
+
+  sharedVirtualCss.set(key, shared)
+  virtualCss = { ...shared, template }
+  virtualCssByTemplate.set(template, virtualCss)
+
+  return virtualCss
+}
+
+/** Everything `createVirtualCssText` reads from a template. */
+function getTemplateContentKey(template: Template): string {
+  const interpolations = template.interpolations
+    .map((interpolation) => `${interpolation.start}-${interpolation.end}`)
+    .join(',')
+
+  return `${template.dialect}\0${template.kind}\0${template.tag}\0${interpolations}\0${template.maskedBody}`
 }
 
 /** Maps a virtual range to source offsets when it covers only static template text. */

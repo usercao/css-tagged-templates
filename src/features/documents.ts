@@ -1,8 +1,7 @@
 import * as vscode from 'vscode'
 
 import { getTemplateLibraries } from '../config'
-import { hostLanguageIds, virtualDocumentScheme } from '../constants'
-import { createVirtualCssDocument, type VirtualCssDocument } from '../css/virtualDocument'
+import { hostLanguageIds } from '../constants'
 import { TemplateCache } from '../template/cache'
 import type { Template, TemplateDocument } from '../template/types'
 
@@ -52,25 +51,4 @@ export function isRangeInsideTemplate(
   const end = document.offsetAt(range.end)
 
   return start >= template.bodyStart && end <= template.bodyEnd
-}
-
-// Cached templates are immutable per document version, so their virtual documents can be reused.
-const virtualCssDocuments = new WeakMap<Template, VirtualCssDocument>()
-
-export function getVirtualCssDocument(
-  document: vscode.TextDocument,
-  template: Template,
-): VirtualCssDocument {
-  let virtualCss = virtualCssDocuments.get(template)
-
-  if (!virtualCss) {
-    virtualCss = createVirtualCssDocument(
-      template,
-      `${virtualDocumentScheme}:${document.uri.toString()}?start=${template.bodyStart}`,
-      document.version,
-    )
-    virtualCssDocuments.set(template, virtualCss)
-  }
-
-  return virtualCss
 }

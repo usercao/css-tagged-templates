@@ -7,6 +7,7 @@ import {
   type MappedCssColorPresentation,
 } from '../css/colors'
 import { getLanguageService } from '../css/service'
+import { getVirtualCssDocument } from '../css/virtualDocument'
 import { TemplateCache } from '../template/cache'
 import {
   isSupportedDocument,
@@ -14,7 +15,6 @@ import {
   toDocumentRangeFromOffsets,
   toOffsetRange,
   isRangeInsideTemplate,
-  getVirtualCssDocument,
 } from './documents'
 
 export class CssColorProvider implements vscode.DocumentColorProvider {
@@ -31,7 +31,7 @@ export class CssColorProvider implements vscode.DocumentColorProvider {
     const colors: vscode.ColorInformation[] = []
 
     for (const template of getDocumentTemplates(document, this.templateCache)) {
-      const virtualCss = getVirtualCssDocument(document, template)
+      const virtualCss = getVirtualCssDocument(template)
 
       for (const color of getMappedCssColors(getLanguageService(template.dialect), virtualCss)) {
         if (token.isCancellationRequested) {
@@ -66,7 +66,7 @@ export class CssColorProvider implements vscode.DocumentColorProvider {
         continue
       }
 
-      const virtualCss = getVirtualCssDocument(context.document, template)
+      const virtualCss = getVirtualCssDocument(template)
       const isKnownColorRange = getMappedCssColors(
         getLanguageService(template.dialect),
         virtualCss,

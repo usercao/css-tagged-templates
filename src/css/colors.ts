@@ -33,22 +33,33 @@ export interface MappedCssColorPresentation {
   textEdit: MappedCssColorTextEdit
 }
 
-// Virtual documents are cached per template, so document colors and presentations share one lookup.
-const mappedColors = new WeakMap<VirtualCssDocument['document'], MappedCssColor[]>()
+// Like diagnostics: colors are found once per shared virtual document and mapped per template, so
+// document colors and color presentations share one lookup.
+const virtualColors = new WeakMap<VirtualCssDocument['document'], CssColorInformation[]>()
+const mappedColors = new WeakMap<VirtualCssDocument, MappedCssColor[]>()
 
 export function getMappedCssColors(
   cssLanguageService: LanguageService,
   virtualCss: VirtualCssDocument,
 ): MappedCssColor[] {
-  let colors = mappedColors.get(virtualCss.document)
+  let colors = mappedColors.get(virtualCss)
 
   if (!colors) {
-    const stylesheet = getStylesheet(cssLanguageService, virtualCss.document)
+    const { document } = virtualCss
+    let colorInformation = virtualColors.get(document)
 
-    colors = cssLanguageService
-      .findDocumentColors(virtualCss.document, stylesheet)
-      .flatMap((colorInformation) => mapVirtualCssColorInformation(colorInformation, virtualCss))
-    mappedColors.set(virtualCss.document, colors)
+    if (!colorInformation) {
+      colorInformation = cssLanguageService.findDocumentColors(
+        document,
+        getStylesheet(cssLanguageService, document),
+      )
+      virtualColors.set(document, colorInformation)
+    }
+
+    colors = colorInformation.flatMap((information) =>
+      mapVirtualCssColorInformation(information, virtualCss),
+    )
+    mappedColors.set(virtualCss, colors)
   }
 
   return colors

@@ -8,8 +8,9 @@ import {
 import { getTemplateLibraries } from '../config'
 import { getMappedCssHover } from '../css/hover'
 import { getLanguageService } from '../css/service'
+import { getVirtualCssDocument } from '../css/virtualDocument'
 import { TemplateCache } from '../template/cache'
-import { getVirtualCssDocument, getTemplateDocument } from './documents'
+import { getTemplateDocument } from './documents'
 
 export class CssHoverProvider implements vscode.HoverProvider {
   constructor(private readonly templateCache = new TemplateCache()) {}
@@ -38,7 +39,7 @@ export class CssHoverProvider implements vscode.HoverProvider {
     const hover = getMappedCssHover(
       getLanguageService(template.dialect),
       cursorOffset,
-      getVirtualCssDocument(document, template),
+      getVirtualCssDocument(template),
     )
 
     if (!hover || token.isCancellationRequested) {

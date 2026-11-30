@@ -2,8 +2,9 @@ import * as vscode from 'vscode'
 
 import { getTemplateLibraries } from '../config'
 import { getCssFoldingRanges, type CssFoldingRange } from '../css/folding'
+import { getVirtualCssDocument } from '../css/virtualDocument'
 import { TemplateCache } from '../template/cache'
-import { getVirtualCssDocument, getTemplateDocument } from './documents'
+import { getTemplateDocument } from './documents'
 
 export class CssFoldingProvider implements vscode.FoldingRangeProvider {
   constructor(private readonly templateCache = new TemplateCache()) {}
@@ -31,7 +32,7 @@ export class CssFoldingProvider implements vscode.FoldingRangeProvider {
 
       ranges.push(
         ...getCssFoldingRanges(
-          getVirtualCssDocument(document, template),
+          getVirtualCssDocument(template),
           (offset) => document.positionAt(offset).line,
         ).map(
           (range) =>

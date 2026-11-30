@@ -16,18 +16,28 @@ export function getLanguageService(dialect: CssDialect): LanguageService {
   return dialect === 'scss' ? scssLanguageService : cssLanguageService
 }
 
-const stylesheets = new WeakMap<TextDocument, Stylesheet>()
+type StylesheetParser = Pick<LanguageService, 'parseStylesheet'>
 
-/** Parses a virtual CSS document once, however many features ask for it. */
+// Keyed by parser too: a shared virtual document can be read by services of different dialects.
+const stylesheets = new WeakMap<StylesheetParser, WeakMap<TextDocument, Stylesheet>>()
+
+/** Parses a virtual CSS document once per service, however many features ask for it. */
 export function getStylesheet(
-  languageService: Pick<LanguageService, 'parseStylesheet'>,
+  languageService: StylesheetParser,
   document: TextDocument,
 ): Stylesheet {
-  let stylesheet = stylesheets.get(document)
+  let documentStylesheets = stylesheets.get(languageService)
+
+  if (!documentStylesheets) {
+    documentStylesheets = new WeakMap()
+    stylesheets.set(languageService, documentStylesheets)
+  }
+
+  let stylesheet = documentStylesheets.get(document)
 
   if (!stylesheet) {
     stylesheet = languageService.parseStylesheet(document)
-    stylesheets.set(document, stylesheet)
+    documentStylesheets.set(document, stylesheet)
   }
 
   return stylesheet

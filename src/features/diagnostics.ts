@@ -5,8 +5,9 @@ import { getTemplateLibraries, isCssValidationEnabled } from '../config'
 import { diagnosticSource } from '../constants'
 import { getMappedCssDiagnostics, type MappedCssDiagnostic } from '../css/diagnostics'
 import { getLanguageService } from '../css/service'
+import { getVirtualCssDocument } from '../css/virtualDocument'
 import { TemplateCache } from '../template/cache'
-import { getVirtualCssDocument, getTemplateDocument, isSupportedDocument } from './documents'
+import { getTemplateDocument, isSupportedDocument } from './documents'
 
 export class CssDiagnosticProvider {
   constructor(
@@ -26,7 +27,7 @@ export class CssDiagnosticProvider {
       getTemplateLibraries(document.uri),
     )
     const mappedDiagnostics = templates.flatMap((template) => {
-      const virtualCss = getVirtualCssDocument(document, template)
+      const virtualCss = getVirtualCssDocument(template)
 
       return getMappedCssDiagnostics(getLanguageService(template.dialect), virtualCss)
     })

@@ -26,9 +26,13 @@ import {
   getStylesheet,
   isSassOnlyCompletion,
 } from '../css/service'
-import { mapVirtualRangeToSourceOffsets, type VirtualCssDocument } from '../css/virtualDocument'
+import {
+  getVirtualCssDocument,
+  mapVirtualRangeToSourceOffsets,
+  type VirtualCssDocument,
+} from '../css/virtualDocument'
 import { TemplateCache } from '../template/cache'
-import { getVirtualCssDocument, getTemplateDocument } from './documents'
+import { getTemplateDocument } from './documents'
 
 const cssPropertyNames = new Set(
   getDefaultCSSDataProvider()
@@ -122,7 +126,7 @@ export class CssCompletionProvider implements vscode.CompletionItemProvider {
       return undefined
     }
 
-    const virtualCss = getVirtualCssDocument(document, template)
+    const virtualCss = getVirtualCssDocument(template)
     const virtualOffset = virtualCss.prefixLength + cursorOffset - template.bodyStart
     const atRuleContext = getAtRuleCompletionContext(source, cursorOffset, template)
     const completionService = this.cssCompletionService ?? getLanguageService(template.dialect)

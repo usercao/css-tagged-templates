@@ -11,9 +11,9 @@ import { diagnosticSource } from '../constants'
 import { mapVirtualCssCodeAction } from '../css/codeActions'
 import { getMappedCssDiagnostics, type MappedCssDiagnostic } from '../css/diagnostics'
 import { getLanguageService, getStylesheet } from '../css/service'
-import { type VirtualCssDocument } from '../css/virtualDocument'
+import { getVirtualCssDocument, type VirtualCssDocument } from '../css/virtualDocument'
 import { TemplateCache } from '../template/cache'
-import { getVirtualCssDocument, getTemplateDocument, isRangeInsideTemplate } from './documents'
+import { getTemplateDocument, isRangeInsideTemplate } from './documents'
 
 export class CssCodeActionProvider implements vscode.CodeActionProvider {
   constructor(private readonly templateCache = new TemplateCache()) {}
@@ -40,7 +40,7 @@ export class CssCodeActionProvider implements vscode.CodeActionProvider {
         continue
       }
 
-      const virtualCss = getVirtualCssDocument(document, template)
+      const virtualCss = getVirtualCssDocument(template)
       const languageService = getLanguageService(template.dialect)
       const mappedDiagnostics = getMappedCssDiagnostics(languageService, virtualCss)
       const diagnostics = getMatchingDiagnostics(document, mappedDiagnostics, context.diagnostics)
