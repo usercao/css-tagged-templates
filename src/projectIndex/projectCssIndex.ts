@@ -2,6 +2,7 @@ import { hostLanguageIds } from '../constants'
 import { scanCss } from '../css/scanner'
 import { getTemplateLibraryProfiles, type TemplateLibraryProfile } from '../libraries/profiles'
 import { analyzeTemplates } from '../template/locate'
+import type { Template } from '../template/types'
 
 export interface ProjectIndexDocument {
   languageId: string
@@ -119,9 +120,11 @@ export class ProjectCssIndex {
     return [...locations.values()].sort(compareLocations)
   }
 
+  /** `templates` lets callers reuse an analysis they already have for a host document. */
   updateDocument(
     document: ProjectIndexDocument,
     templateLibraries: readonly TemplateLibraryProfile[] = getTemplateLibraryProfiles(),
+    templates?: readonly Template[],
   ): void {
     const definitions: IndexedCssCustomProperty[] = []
     const references: IndexedCssCustomProperty[] = []
@@ -135,9 +138,10 @@ export class ProjectCssIndex {
       definitions.push(...toIndexedProperties(occurrences.definitions, document))
       references.push(...toIndexedProperties(occurrences.references, document))
     } else if (isHostDocument(document)) {
-      const templates = analyzeTemplates(document.source, document.languageId, templateLibraries)
+      const hostTemplates =
+        templates ?? analyzeTemplates(document.source, document.languageId, templateLibraries)
 
-      for (const template of templates ?? []) {
+      for (const template of hostTemplates ?? []) {
         const occurrences = getCssCustomPropertyOccurrences(
           template.maskedBody,
           template.bodyStart,

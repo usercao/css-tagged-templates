@@ -43,7 +43,6 @@ const projectIndexDocumentUpdateDelayMilliseconds = 150
 const projectIndexMaxFileBytes = 512 * 1024
 const projectIndexMaxFiles = 2_000
 const projectIndexMaxTotalBytes = 16 * 1024 * 1024
-const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
 
 export interface ProjectCssIndexRuntime extends vscode.Disposable {
@@ -80,6 +79,8 @@ export function createProjectCssIndexRuntime(): ProjectCssIndexRuntime {
 
 class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
   private readonly indexedFileSizes = new Map<string, number>()
+  /** Open documents whose index entry matches this `languageId:version`, so requests can skip them. */
+  private readonly indexedDocumentVersions = new Map<string, string>()
   private readonly index = new ProjectCssIndex()
   private readonly pendingDocumentUpdates = new Map<string, vscode.TextDocument>()
   private readonly pendingUriUpdates = new Map<string, vscode.Uri>()
@@ -151,6 +152,7 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
     this.pendingDocumentUpdates.clear()
     this.pendingUriUpdates.clear()
     this.indexedFileSizes.clear()
+    this.indexedDocumentVersions.clear()
     this.indexedTotalBytes = 0
     this.index.clear()
     this.statusBarItem.dispose()
@@ -431,18 +433,36 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
       return
     }
 
+    const version = `${document.languageId}:${document.version}`
+
+    if (this.indexedDocumentVersions.get(uri) === version) {
+      return
+    }
+
+    const templateLibraries = getTemplateLibraries(document.uri)
+    const source = document.getText()
+    // The shared cache is already warm for open documents and keeps their templates while the
+    // code does not parse, so custom properties do not drop out of the index while typing.
+    const templates = isHostDocument(document)
+      ? this.templateCache.findTemplates(getTemplateDocument(document, source), templateLibraries)
+      : undefined
+
     if (
-      !this.indexDocument(
-        toProjectIndexDocument(document),
-        getTemplateLibraries(document.uri),
-        getDocumentByteLength(document),
+      this.indexDocument(
+        toProjectIndexDocument(document, source),
+        templateLibraries,
+        Buffer.byteLength(source, 'utf8'),
+        templates,
       )
     ) {
+      this.indexedDocumentVersions.set(uri, version)
+    } else {
       this.showLimitedStatus()
     }
   }
 
   private deleteIndexedDocument(uri: string): void {
+    this.indexedDocumentVersions.delete(uri)
     const previousSize = this.indexedFileSizes.get(uri)
 
     if (previousSize !== undefined) {
@@ -457,6 +477,7 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
     document: ProjectIndexDocument,
     templateLibraries: readonly TemplateLibraryProfile[],
     byteLength: number,
+    templates?: readonly Template[],
   ): boolean {
     const previousSize = this.indexedFileSizes.get(document.uri)
     const indexedFileCount = this.indexedFileSizes.size + (previousSize === undefined ? 1 : 0)
@@ -478,7 +499,8 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
       return false
     }
 
-    this.index.updateDocument(document, templateLibraries)
+    this.indexedDocumentVersions.delete(document.uri)
+    this.index.updateDocument(document, templateLibraries, templates)
     this.indexedFileSizes.set(document.uri, byteLength)
     this.indexedTotalBytes = indexedTotalBytes
     return true
@@ -634,6 +656,7 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
     this.scanCancellation?.dispose()
     this.scanCancellation = new vscode.CancellationTokenSource()
     this.indexedFileSizes.clear()
+    this.indexedDocumentVersions.clear()
     this.indexedTotalBytes = 0
     this.index.clear()
     this.isLimited = false
@@ -814,10 +837,6 @@ function getCustomPropertyCompletionContext(source: string, offset: number) {
     : undefined
 }
 
-function getDocumentByteLength(document: vscode.TextDocument): number {
-  return textEncoder.encode(document.getText()).byteLength
-}
-
 function isCssDocument(document: vscode.TextDocument): boolean {
   return isCssFile(document.languageId, document.uri.path)
 }
@@ -835,11 +854,14 @@ function isIndexableUri(uri: vscode.Uri): boolean {
   return isProjectIndexablePath(relativePath) && !excludedProjectPathExpression.test(relativePath)
 }
 
-function toProjectIndexDocument(document: vscode.TextDocument): ProjectIndexDocument {
+function toProjectIndexDocument(
+  document: vscode.TextDocument,
+  source = document.getText(),
+): ProjectIndexDocument {
   return {
     languageId: document.languageId,
     relativePath: vscode.workspace.asRelativePath(document.uri, false),
-    source: document.getText(),
+    source,
     uri: document.uri.toString(),
   }
 }

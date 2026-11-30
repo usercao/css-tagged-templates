@@ -6,6 +6,7 @@ import {
   isProjectIndexablePath,
   ProjectCssIndex,
 } from '../../src/projectIndex/projectCssIndex'
+import { TemplateCache } from '../../src/template/cache'
 
 const workspaceUri = 'file:///workspace'
 
@@ -136,6 +137,31 @@ describe('ProjectCssIndex', () => {
 
     expect(index.getReferences('--accent', true).map((entry) => entry.relativePath)).toEqual([
       'theme.mts',
+    ])
+  })
+
+  it('keeps custom properties of templates supplied by the template cache while code does not parse', () => {
+    const index = new ProjectCssIndex()
+    const parsedSource = [
+      "import { css } from 'styled-components'",
+      'export const theme = css`--accent: red;`',
+    ].join('\n')
+    const cache = new TemplateCache()
+    const document = { languageId: 'typescript', uri: uri('theme.ts') }
+
+    cache.findTemplates({ ...document, source: parsedSource, version: 1 })
+
+    const editedSource = `${parsedSource}\nconst broken = (`
+    const templates = cache.findTemplates({ ...document, source: editedSource, version: 2 })
+
+    index.updateDocument(
+      { ...document, relativePath: 'theme.ts', source: editedSource },
+      undefined,
+      templates,
+    )
+
+    expect(index.getReferences('--accent', true).map((entry) => entry.relativePath)).toEqual([
+      'theme.ts',
     ])
   })
 
