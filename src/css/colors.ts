@@ -33,15 +33,25 @@ export interface MappedCssColorPresentation {
   textEdit: MappedCssColorTextEdit
 }
 
+// Virtual documents are cached per template, so document colors and presentations share one lookup.
+const mappedColors = new WeakMap<VirtualCssDocument['document'], MappedCssColor[]>()
+
 export function getMappedCssColors(
   cssLanguageService: LanguageService,
   virtualCss: VirtualCssDocument,
 ): MappedCssColor[] {
-  const stylesheet = getStylesheet(cssLanguageService, virtualCss.document)
+  let colors = mappedColors.get(virtualCss.document)
 
-  return cssLanguageService
-    .findDocumentColors(virtualCss.document, stylesheet)
-    .flatMap((colorInformation) => mapVirtualCssColorInformation(colorInformation, virtualCss))
+  if (!colors) {
+    const stylesheet = getStylesheet(cssLanguageService, virtualCss.document)
+
+    colors = cssLanguageService
+      .findDocumentColors(virtualCss.document, stylesheet)
+      .flatMap((colorInformation) => mapVirtualCssColorInformation(colorInformation, virtualCss))
+    mappedColors.set(virtualCss.document, colors)
+  }
+
+  return colors
 }
 
 export function getMappedCssColorPresentations(
@@ -169,6 +179,8 @@ function getNamedColorPresentation(
     : undefined
 }
 
+let colorNamesByRgb: ReadonlyMap<number, string> | undefined
+
 function findColorName(color: CssColor) {
   const red = toExactColorByte(color.red)
   const green = toExactColorByte(color.green)
@@ -178,9 +190,28 @@ function findColorName(color: CssColor) {
     return undefined
   }
 
-  return Object.entries(colorNames).find(
-    ([, value]) => value[0] === red && value[1] === green && value[2] === blue,
-  )?.[0]
+  colorNamesByRgb ??= createColorNamesByRgb()
+
+  return colorNamesByRgb.get(toRgbKey(red, green, blue))
+}
+
+function createColorNamesByRgb(): ReadonlyMap<number, string> {
+  const names = new Map<number, string>()
+
+  for (const [name, [red, green, blue]] of Object.entries(colorNames)) {
+    const key = toRgbKey(red, green, blue)
+
+    // Aliases such as `aqua` and `cyan` share a value; the first name wins.
+    if (!names.has(key)) {
+      names.set(key, name)
+    }
+  }
+
+  return names
+}
+
+function toRgbKey(red: number, green: number, blue: number) {
+  return (red << 16) | (green << 8) | blue
 }
 
 function toExactColorByte(channel: number) {
@@ -198,9 +229,35 @@ function isCssColorRange(range: OffsetRange, template: Template) {
     return false
   }
 
-  return !scanCss(template.maskedBody, {
-    lineComments: template.dialect === 'scss',
-  }).protectedRanges.some(
-    (protectedRange) => start < protectedRange.end && end > protectedRange.start,
-  )
+  const ranges = getProtectedRanges(template)
+  let low = 0
+  let high = ranges.length
+
+  // Protected ranges are sorted and disjoint: find the first one that ends after `start`.
+  while (low < high) {
+    const middle = (low + high) >>> 1
+
+    if (ranges[middle].end <= start) {
+      low = middle + 1
+    } else {
+      high = middle
+    }
+  }
+
+  return low === ranges.length || ranges[low].start >= end
+}
+
+const protectedRangesByTemplate = new WeakMap<Template, readonly OffsetRange[]>()
+
+function getProtectedRanges(template: Template): readonly OffsetRange[] {
+  let ranges = protectedRangesByTemplate.get(template)
+
+  if (!ranges) {
+    ranges = scanCss(template.maskedBody, {
+      lineComments: template.dialect === 'scss',
+    }).protectedRanges
+    protectedRangesByTemplate.set(template, ranges)
+  }
+
+  return ranges
 }
