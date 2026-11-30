@@ -41,6 +41,7 @@ export default defineConfig({
     projectIndexRuntime: 'src/projectIndex/runtime.ts',
   },
   format: 'esm',
+  minify: true,
   outDir: 'dist',
   platform: 'node',
   shims: true,
