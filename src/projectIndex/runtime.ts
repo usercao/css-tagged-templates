@@ -848,10 +848,25 @@ function isHostDocument(document: vscode.TextDocument): boolean {
 }
 
 function isIndexableDocument(document: vscode.TextDocument): boolean {
-  return isCssDocument(document) || isHostDocument(document)
+  return (
+    (isCssDocument(document) || isHostDocument(document)) &&
+    (document.uri.scheme === 'untitled' || isProjectUri(document.uri))
+  )
+}
+
+/**
+ * Project files and unsaved editors. Documents of other schemes, such as the `git:` side of a diff,
+ * show another version of a file and would duplicate its definitions and references.
+ */
+function isProjectUri(uri: vscode.Uri): boolean {
+  return uri.scheme === 'file' || vscode.workspace.getWorkspaceFolder(uri) !== undefined
 }
 
 function isIndexableUri(uri: vscode.Uri): boolean {
+  if (!isProjectUri(uri)) {
+    return false
+  }
+
   const relativePath = vscode.workspace.asRelativePath(uri, false).replace(/\\/g, '/')
   return isProjectIndexablePath(relativePath) && !excludedProjectPathExpression.test(relativePath)
 }

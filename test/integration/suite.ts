@@ -970,6 +970,52 @@ export async function run(): Promise<void> {
     }
   })
 
+  await runCase(
+    'keeps documents from read-only views such as Git diffs out of the project index',
+    async () => {
+      const scheme = 'css-tagged-templates-readonly-view'
+      const viewSource = ':root { --readonly-view-token: red; }'
+      const provider = vscode.workspace.registerTextDocumentContentProvider(scheme, {
+        provideTextDocumentContent: () => viewSource,
+      })
+
+      try {
+        const view = await vscode.workspace.openTextDocument(
+          vscode.Uri.parse(`${scheme}:/workspace/tokens.css`),
+        )
+        const viewOffset = viewSource.indexOf('--readonly-view-token') + 2
+
+        await vscode.languages.setTextDocumentLanguage(view, 'css')
+        // Definition requests index the requesting document before they answer.
+        await registeredDefinitionsAt(view, viewOffset)
+
+        const consumerSource = [
+          "import styled from 'styled-components'",
+          'const ReadonlyViewPanel = styled.div`',
+          '  color: var(--readonly-view-);',
+          '`',
+        ].join('\n')
+        const consumer = await vscode.workspace.openTextDocument({
+          content: consumerSource,
+          language: 'typescriptreact',
+        })
+        const labels = extensionItems(
+          await completionItemsAt(
+            consumer,
+            consumerSource.indexOf('--readonly-view-') + '--readonly-view-'.length,
+          ),
+        ).map(completionLabel)
+
+        assert.ok(
+          !labels.includes('var(--readonly-view-token)'),
+          `Expected read-only view tokens to stay out of completion, received ${labels.join(', ')}`,
+        )
+      } finally {
+        provider.dispose()
+      }
+    },
+  )
+
   await runCase('completes supported tagged template forms', async () => {
     await assertPropertyCompletion({
       source: [
