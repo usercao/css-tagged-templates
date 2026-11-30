@@ -222,6 +222,55 @@ export function findCssCustomPropertyAtOffset(
   return offset >= start && offset <= end ? { end, name: match[0], start } : undefined
 }
 
+/**
+ * The custom property prefix being typed as the first argument of `var(`, read backwards from the
+ * cursor so that the cost does not depend on how much text precedes it.
+ */
+export function getCustomPropertyCompletionContext(
+  source: string,
+  offset: number,
+): { hasClosingParenthesis: boolean; prefix: string } | undefined {
+  let nameStart = offset
+
+  while (nameStart > 0 && isCustomPropertyCharacter(source[nameStart - 1])) {
+    nameStart -= 1
+  }
+
+  const prefix = source.slice(nameStart, offset)
+
+  if (prefix !== '' && !prefix.startsWith('--')) {
+    return undefined
+  }
+
+  let index = skipWhitespaceBackward(source, nameStart)
+
+  if (source[index - 1] !== '(') {
+    return undefined
+  }
+
+  index = skipWhitespaceBackward(source, index - 1)
+
+  if (index < 3 || source.slice(index - 3, index).toLowerCase() !== 'var') {
+    return undefined
+  }
+
+  const before = source[index - 4]
+
+  return before === undefined || /[\s:(,]/.test(before)
+    ? { hasClosingParenthesis: source[offset] === ')', prefix }
+    : undefined
+}
+
+function skipWhitespaceBackward(source: string, offset: number): number {
+  let index = offset
+
+  while (index > 0 && /\s/.test(source[index - 1])) {
+    index -= 1
+  }
+
+  return index
+}
+
 const hostFileLanguageIds: Readonly<Record<string, string>> = {
   cjs: 'javascript',
   cts: 'typescript',

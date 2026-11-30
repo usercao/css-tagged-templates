@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { isCssOffsetProtected } from '../../src/css/scanner'
 import {
   findCssCustomPropertyAtOffset,
+  getCustomPropertyCompletionContext,
   isProjectIndexablePath,
   ProjectCssIndex,
 } from '../../src/projectIndex/projectCssIndex'
@@ -163,6 +164,26 @@ describe('ProjectCssIndex', () => {
     expect(index.getReferences('--accent', true).map((entry) => entry.relativePath)).toEqual([
       'theme.ts',
     ])
+  })
+
+  it('detects a custom property prefix typed as the first var() argument', () => {
+    const contextAt = (text: string) => {
+      const offset = text.indexOf('|')
+
+      return getCustomPropertyCompletionContext(text.replace('|', ''), offset)
+    }
+
+    expect(contextAt('color: var(--br|)')).toEqual({ hasClosingParenthesis: true, prefix: '--br' })
+    expect(contextAt('color: VAR( |')).toEqual({ hasClosingParenthesis: false, prefix: '' })
+    expect(contextAt('var(|')).toEqual({ hasClosingParenthesis: false, prefix: '' })
+    expect(contextAt('a: calc(1px,var(--x|')).toEqual({
+      hasClosingParenthesis: false,
+      prefix: '--x',
+    })
+    expect(contextAt('color: var(-|')).toBeUndefined()
+    expect(contextAt('color: var(brand|')).toBeUndefined()
+    expect(contextAt('color: myvar(--x|')).toBeUndefined()
+    expect(contextAt('color: var(--a, --b|')).toBeUndefined()
   })
 
   it('locates custom property tokens and rejects protected CSS text', () => {

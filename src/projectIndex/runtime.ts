@@ -16,6 +16,7 @@ import { sharedTemplateCache } from '../template/cache'
 import type { Template } from '../template/types'
 import {
   findCssCustomPropertyAtOffset,
+  getCustomPropertyCompletionContext,
   getProjectFileLanguageId,
   isCssFile,
   isProjectIndexablePath,
@@ -827,14 +828,6 @@ function getProjectIndexLimitMessage(reason: ProjectIndexLimitReason | undefined
 
 function escapeMarkdown(value: string): string {
   return value.replace(/[\\`*_{}[\]<>]/g, '\\$&')
-}
-
-function getCustomPropertyCompletionContext(source: string, offset: number) {
-  const match = /(?:^|[\s:(,])var\s*\(\s*(--[-_a-zA-Z0-9]*)?$/i.exec(source.slice(0, offset))
-
-  return match
-    ? { hasClosingParenthesis: source[offset] === ')', prefix: match[1] ?? '' }
-    : undefined
 }
 
 function isCssDocument(document: vscode.TextDocument): boolean {
