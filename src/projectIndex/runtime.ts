@@ -44,6 +44,7 @@ const projectIndexDocumentUpdateDelayMilliseconds = 150
 const projectIndexMaxFileBytes = 512 * 1024
 const projectIndexMaxFiles = 2_000
 const projectIndexMaxTotalBytes = 16 * 1024 * 1024
+const projectIndexReadConcurrency = 16
 const textDecoder = new TextDecoder()
 
 export interface ProjectCssIndexRuntime extends vscode.Disposable {
@@ -580,19 +581,29 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
       this.markLimited('file-count')
     }
 
-    const totalFiles = Math.min(uris.length, projectIndexMaxFiles)
+    const pendingUris = uris.slice(0, projectIndexMaxFiles)
+    const totalFiles = pendingUris.length
+    const isCurrent = () => this.isCurrentScan(generation, token)
+    let nextUriIndex = 0
+    // File reads dominate the scan, so several run at once; indexing itself stays synchronous.
+    const indexPendingUris = async () => {
+      while (nextUriIndex < pendingUris.length && isCurrent()) {
+        const uri = pendingUris[nextUriIndex]
 
-    for (const uri of uris.slice(0, projectIndexMaxFiles)) {
-      if (!this.isCurrentScan(generation, token)) {
-        return
-      }
+        nextUriIndex += 1
 
-      const result = await this.readAndIndex(uri, () => this.isCurrentScan(generation, token))
-
-      if (result === 'indexed' && this.indexedFileSizes.size % 50 === 0) {
-        this.showIndexingStatus(this.indexedFileSizes.size, totalFiles)
+        if (
+          (await this.readAndIndex(uri, isCurrent)) === 'indexed' &&
+          this.indexedFileSizes.size % 50 === 0
+        ) {
+          this.showIndexingStatus(this.indexedFileSizes.size, totalFiles)
+        }
       }
     }
+
+    await Promise.all(
+      Array.from({ length: Math.min(projectIndexReadConcurrency, totalFiles) }, indexPendingUris),
+    )
 
     if (!this.isCurrentScan(generation, token)) {
       return
