@@ -2,6 +2,11 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.0.0 - 2026-11-30
+
+- First stable release; removed the Preview flag.
+- Simplified README; technical details moved to `docs/DEVELOPMENT.md`.
+
 ## 0.1.1 - 2026-11-30
 
 - README: Marketplace badges and installation instructions.

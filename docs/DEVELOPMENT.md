@@ -68,6 +68,23 @@ Oxfmt and Oxlint are configured together in `oxc.config.ts` through
    are mapped back by subtracting the wrapper length. Results that touch an interpolation are
    dropped.
 
+styled-components templates are parsed as SCSS, matching stylis, so `//` comments and nesting are
+valid.
+
+### Project index
+
+The CSS custom property index respects `files.exclude` and `search.exclude`, and stops at 2,000
+files, 512 KB per file, or 16 MB in total; the status bar shows when a limit is reached.
+
+### Technical limitations
+
+- JavaScript escapes inside a template, such as `\x63olor`, are not decoded before the CSS is
+  checked.
+- A file that has never parsed successfully since it was opened has no CSS features until it
+  does. Files that parsed once stay usable while being edited.
+- When vscode-styled-components is also enabled, the extension shows a one-time warning about
+  duplicate suggestions.
+
 ## Release
 
 1. Update `version` in `package.json` and the matching section in `CHANGELOG.md`.
