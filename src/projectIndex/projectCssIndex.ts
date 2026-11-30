@@ -38,45 +38,88 @@ interface IndexedProjectDocument {
   references: readonly IndexedCssCustomProperty[]
 }
 
+type NameIndex = Map<string, Map<string, readonly IndexedCssCustomProperty[]>>
+
 export class ProjectCssIndex {
   private readonly documents = new Map<string, IndexedProjectDocument>()
+  /** Custom property name → document URI → occurrences, so lookups by name skip other names. */
+  private readonly definitionsByName: NameIndex = new Map()
+  private readonly referencesByName: NameIndex = new Map()
+  private candidateCache:
+    | {
+        candidates: readonly CssCustomPropertyCandidate[]
+        requestUri: string
+        resolveCssImport: CssImportResolver
+        revision: number
+      }
+    | undefined
+  private revision = 0
 
   clear(): void {
     this.documents.clear()
+    this.definitionsByName.clear()
+    this.referencesByName.clear()
+    this.revision += 1
   }
 
   deleteDocument(uri: string): void {
-    this.documents.delete(uri)
+    this.removeDocument(uri)
+    this.revision += 1
   }
 
+  /**
+   * One candidate per name: the definition with the best priority, then the first by location.
+   * Results are cached until the index changes, since completion asks again on every keystroke.
+   */
   getCustomPropertyCandidates(
     requestUri: string,
     resolveCssImport: CssImportResolver,
   ): readonly CssCustomPropertyCandidate[] {
+    const cached = this.candidateCache
+
+    if (
+      cached &&
+      cached.revision === this.revision &&
+      cached.requestUri === requestUri &&
+      cached.resolveCssImport === resolveCssImport
+    ) {
+      return cached.candidates
+    }
+
     const importedCssUris = this.getImportedCssUris(requestUri, resolveCssImport)
-    const candidates = new Map<string, CssCustomPropertyCandidate>()
+    const candidates: CssCustomPropertyCandidate[] = []
 
-    for (const document of this.documents.values()) {
-      for (const definition of document.definitions) {
-        const priority = getCustomPropertyPriority(definition, requestUri, importedCssUris)
-        const existing = candidates.get(definition.name)
+    for (const definitionsByUri of this.definitionsByName.values()) {
+      let best: CssCustomPropertyCandidate | undefined
 
-        if (
-          !existing ||
-          priority < existing.priority ||
-          sameLocation(definition, existing.definition)
-        ) {
-          candidates.set(definition.name, { definition, priority })
+      for (const definitions of definitionsByUri.values()) {
+        for (const definition of definitions) {
+          const priority = getCustomPropertyPriority(definition, requestUri, importedCssUris)
+
+          if (
+            !best ||
+            priority < best.priority ||
+            (priority === best.priority && compareLocations(definition, best.definition) < 0)
+          ) {
+            best = { definition, priority }
+          }
         }
+      }
+
+      if (best) {
+        candidates.push(best)
       }
     }
 
-    return [...candidates.values()].sort(
+    candidates.sort(
       (left, right) =>
         left.priority - right.priority ||
         left.definition.name.localeCompare(right.definition.name) ||
         compareLocations(left.definition, right.definition),
     )
+    this.candidateCache = { candidates, requestUri, resolveCssImport, revision: this.revision }
+
+    return candidates
   }
 
   getDefinitions(
@@ -86,7 +129,7 @@ export class ProjectCssIndex {
   ): readonly IndexedCssCustomProperty[] {
     const importedCssUris = this.getImportedCssUris(requestUri, resolveCssImport)
 
-    return this.getAllDefinitions(name)
+    return getNamedOccurrences(this.definitionsByName, name)
       .map((definition) => ({
         definition,
         priority: getCustomPropertyPriority(definition, requestUri, importedCssUris),
@@ -100,21 +143,13 @@ export class ProjectCssIndex {
 
   getReferences(name: string, includeDeclaration: boolean): readonly IndexedCssCustomProperty[] {
     const locations = new Map<string, IndexedCssCustomProperty>()
+    const occurrences = [
+      ...(includeDeclaration ? getNamedOccurrences(this.definitionsByName, name) : []),
+      ...getNamedOccurrences(this.referencesByName, name),
+    ]
 
-    for (const document of this.documents.values()) {
-      if (includeDeclaration) {
-        for (const definition of document.definitions) {
-          if (definition.name === name) {
-            locations.set(locationKey(definition), definition)
-          }
-        }
-      }
-
-      for (const reference of document.references) {
-        if (reference.name === name) {
-          locations.set(locationKey(reference), reference)
-        }
-      }
+    for (const occurrence of occurrences) {
+      locations.set(locationKey(occurrence), occurrence)
     }
 
     return [...locations.values()].sort(compareLocations)
@@ -152,13 +187,23 @@ export class ProjectCssIndex {
       }
     }
 
+    this.removeDocument(document.uri)
     this.documents.set(document.uri, { cssImports, definitions, references })
+    addToNameIndex(this.definitionsByName, document.uri, definitions)
+    addToNameIndex(this.referencesByName, document.uri, references)
+    this.revision += 1
   }
 
-  private getAllDefinitions(name: string): IndexedCssCustomProperty[] {
-    return [...this.documents.values()].flatMap((document) =>
-      document.definitions.filter((definition) => definition.name === name),
-    )
+  private removeDocument(uri: string): void {
+    const document = this.documents.get(uri)
+
+    if (!document) {
+      return
+    }
+
+    this.documents.delete(uri)
+    removeFromNameIndex(this.definitionsByName, uri, document.definitions)
+    removeFromNameIndex(this.referencesByName, uri, document.references)
   }
 
   private getImportedCssUris(
@@ -352,6 +397,53 @@ function getCssCustomPropertyOccurrences(
   return { definitions, references }
 }
 
+function addToNameIndex(
+  index: NameIndex,
+  uri: string,
+  occurrences: readonly IndexedCssCustomProperty[],
+): void {
+  const byName = new Map<string, IndexedCssCustomProperty[]>()
+
+  for (const occurrence of occurrences) {
+    const entries = byName.get(occurrence.name)
+
+    if (entries) {
+      entries.push(occurrence)
+    } else {
+      byName.set(occurrence.name, [occurrence])
+    }
+  }
+
+  for (const [name, entries] of byName) {
+    let byUri = index.get(name)
+
+    if (!byUri) {
+      byUri = new Map()
+      index.set(name, byUri)
+    }
+
+    byUri.set(uri, entries)
+  }
+}
+
+function removeFromNameIndex(
+  index: NameIndex,
+  uri: string,
+  occurrences: readonly IndexedCssCustomProperty[],
+): void {
+  for (const { name } of occurrences) {
+    const byUri = index.get(name)
+
+    if (byUri?.delete(uri) && byUri.size === 0) {
+      index.delete(name)
+    }
+  }
+}
+
+function getNamedOccurrences(index: NameIndex, name: string): IndexedCssCustomProperty[] {
+  return [...(index.get(name)?.values() ?? [])].flat()
+}
+
 function getCssImportSpecifiers(source: string): string[] {
   const specifiers = new Set<string>()
   const expressions = [
@@ -443,13 +535,6 @@ function readCustomProperty(source: string, start: number): CssCustomPropertyTok
   const match = /^--[-_a-zA-Z][-_a-zA-Z0-9]*/.exec(source.slice(start))
 
   return match ? { end: start + match[0].length, name: match[0], start } : undefined
-}
-
-function sameLocation(
-  left: { end: number; start: number; uri: string },
-  right: { end: number; start: number; uri: string },
-): boolean {
-  return left.uri === right.uri && left.start === right.start && left.end === right.end
 }
 
 function toIndexedProperties(

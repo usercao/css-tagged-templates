@@ -166,6 +166,33 @@ describe('ProjectCssIndex', () => {
     ])
   })
 
+  it('refreshes cached candidates and name lookups when documents change', () => {
+    const index = new ProjectCssIndex()
+    const consumerUri = uri('app.tsx')
+    const update = (path: string, source: string) =>
+      index.updateDocument({ languageId: 'css', relativePath: path, source, uri: uri(path) })
+    const candidates = () =>
+      index
+        .getCustomPropertyCandidates(consumerUri, resolveCssImport)
+        .map(({ definition }) => `${definition.name}@${definition.relativePath}`)
+
+    update('b.css', ':root { --shared: 1px; --only-b: 2px; }')
+    update('a.css', ':root { --shared: 3px; } .x { width: var(--only-b); }')
+
+    // Equal priorities resolve to the first location, independent of indexing order.
+    expect(candidates()).toEqual(['--only-b@b.css', '--shared@a.css'])
+
+    update('a.css', ':root { --renamed: 3px; }')
+
+    expect(candidates()).toEqual(['--only-b@b.css', '--renamed@a.css', '--shared@b.css'])
+    expect(index.getReferences('--only-b', false)).toEqual([])
+
+    index.deleteDocument(uri('b.css'))
+
+    expect(candidates()).toEqual(['--renamed@a.css'])
+    expect(index.getDefinitions('--shared', consumerUri, resolveCssImport)).toEqual([])
+  })
+
   it('detects a custom property prefix typed as the first var() argument', () => {
     const contextAt = (text: string) => {
       const offset = text.indexOf('|')

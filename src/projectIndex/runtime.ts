@@ -300,9 +300,7 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
   }
 
   private getDefinitions(name: string, document: vscode.TextDocument) {
-    return this.index.getDefinitions(name, document.uri.toString(), (fromUri, specifier) =>
-      this.resolveCssImport(fromUri, specifier),
-    )
+    return this.index.getDefinitions(name, document.uri.toString(), this.resolveCssImport)
   }
 
   private deleteUri(uri: vscode.Uri): void {
@@ -390,9 +388,7 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
     }
 
     const candidates = this.index
-      .getCustomPropertyCandidates(document.uri.toString(), (fromUri, specifier) =>
-        this.resolveCssImport(fromUri, specifier),
-      )
+      .getCustomPropertyCandidates(document.uri.toString(), this.resolveCssImport)
       .filter((candidate) => candidate.definition.name.startsWith(completionContext.prefix))
     const range = new vscode.Range(
       document.positionAt(offset - completionContext.prefix.length),
@@ -631,7 +627,8 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
     this.schedulePendingUpdates()
   }
 
-  private resolveCssImport(fromUri: string, specifier: string): string | undefined {
+  /** A stable function, so the index can cache completion candidates across requests. */
+  private readonly resolveCssImport = (fromUri: string, specifier: string): string | undefined => {
     if (!specifier.startsWith('.')) {
       return undefined
     }
