@@ -100,7 +100,7 @@
     },
     "grammars": [
       {
-        "scopeName": "css-tagged-templates.injection",
+        "scopeName": "source.css-tagged-templates.injection",
         "path": "./syntaxes/typescript.injection.json",
         "injectTo": [
           "source.ts",
@@ -113,8 +113,33 @@
         }
       },
       {
-        "scopeName": "css-tagged-templates-js.injection",
+        "scopeName": "source.css-tagged-templates-js.injection",
         "path": "./syntaxes/javascript.injection.json",
+        "injectTo": [
+          "source.js",
+          "source.js.jsx"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.line.js": "javascript",
+          "source.css": "css"
+        }
+      },
+      {
+        "scopeName": "source.css-tagged-templates.values.injection",
+        "path": "./syntaxes/typescript.values.injection.json",
+        "injectTo": [
+          "source.ts",
+          "source.tsx"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.line.ts": "typescript",
+          "meta.embedded.line.tsx": "typescriptreact",
+          "source.css": "css"
+        }
+      },
+      {
+        "scopeName": "source.css-tagged-templates-js.values.injection",
+        "path": "./syntaxes/javascript.values.injection.json",
         "injectTo": [
           "source.js",
           "source.js.jsx"

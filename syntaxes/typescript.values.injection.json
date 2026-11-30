@@ -1,0 +1,157 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "scopeName": "source.css-tagged-templates.values.injection",
+  "injectionSelector": "L:meta.embedded.block.css.css-tagged-templates source.css - meta.embedded.line - meta.property-value - meta.selector - comment, L:meta.embedded.line meta.embedded.block.css.css-tagged-templates source.css - (meta.embedded.line meta.embedded.block.css.css-tagged-templates meta.embedded.line) - meta.property-value - meta.selector - comment",
+  "patterns": [
+    {
+      "include": "#animation-declaration"
+    },
+    {
+      "include": "#transition-declaration"
+    },
+    {
+      "include": "#will-change-declaration"
+    }
+  ],
+  "repository": {
+    "interpolation-ts": {
+      "name": "meta.embedded.line.ts",
+      "begin": "\\$\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.css-tagged-templates"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.css-tagged-templates"
+        }
+      },
+      "patterns": [
+        {
+          "include": "source.ts#expression"
+        }
+      ]
+    },
+    "animation-declaration": {
+      "begin": "(?i)(?:^|(?<=[;{`]))(\\s*)((?:-[a-z]+-)?animation(?:-name)?)(\\s*)(:)",
+      "beginCaptures": {
+        "2": {
+          "name": "meta.property-name.css support.type.property-name.css"
+        },
+        "4": {
+          "name": "punctuation.separator.key-value.css"
+        }
+      },
+      "end": "(;)|(?=[})`])|(?<=[^\\s,:])\\s*$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.rule.css"
+        }
+      },
+      "contentName": "meta.property-value.css",
+      "patterns": [
+        {
+          "include": "#interpolation-ts"
+        },
+        {
+          "include": "source.css#comment-block"
+        },
+        {
+          "match": "(?i)(?<![-\\w!.#$@%\\\\])(?:initial|inherit|unset|revert(?:-layer)?|none|auto|linear|ease(?:-in(?:-out)?|-out)?|step-(?:start|end)|infinite|normal|reverse|alternate(?:-reverse)?|forwards|backwards|both|running|paused)(?![-\\w(\\\\])",
+          "name": "support.constant.property-value.css"
+        },
+        {
+          "match": "(?<![-\\w!.#$@%\\\\])(?!--)-?(?:[a-zA-Z_]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))(?:[-\\w]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))*(?![-\\w(\\\\])",
+          "name": "variable.parameter.keyframe-list.css"
+        },
+        {
+          "include": "source.css#property-values"
+        }
+      ]
+    },
+    "transition-declaration": {
+      "begin": "(?i)(?:^|(?<=[;{`]))(\\s*)((?:-[a-z]+-)?transition(?:-property)?)(\\s*)(:)",
+      "beginCaptures": {
+        "2": {
+          "name": "meta.property-name.css support.type.property-name.css"
+        },
+        "4": {
+          "name": "punctuation.separator.key-value.css"
+        }
+      },
+      "end": "(;)|(?=[})`])|(?<=[^\\s,:])\\s*$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.rule.css"
+        }
+      },
+      "contentName": "meta.property-value.css",
+      "patterns": [
+        {
+          "include": "#interpolation-ts"
+        },
+        {
+          "include": "source.css#comment-block"
+        },
+        {
+          "match": "(?i)(?<![-\\w!.#$@%\\\\])(?:initial|inherit|unset|revert(?:-layer)?|none|all|linear|ease(?:-in(?:-out)?|-out)?|step-(?:start|end)|normal|allow-discrete)(?![-\\w(\\\\])",
+          "name": "support.constant.property-value.css"
+        },
+        {
+          "match": "(?<![-\\w!.#$@%\\\\])--(?:[-\\w]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))+(?![-\\w(\\\\])",
+          "name": "variable.css"
+        },
+        {
+          "match": "(?<![-\\w!.#$@%\\\\])(?!--)-?(?:[a-zA-Z_]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))(?:[-\\w]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))*(?![-\\w(\\\\])",
+          "name": "support.type.property-name.css"
+        },
+        {
+          "include": "source.css#property-values"
+        }
+      ]
+    },
+    "will-change-declaration": {
+      "begin": "(?i)(?:^|(?<=[;{`]))(\\s*)(will-change)(\\s*)(:)",
+      "beginCaptures": {
+        "2": {
+          "name": "meta.property-name.css support.type.property-name.css"
+        },
+        "4": {
+          "name": "punctuation.separator.key-value.css"
+        }
+      },
+      "end": "(;)|(?=[})`])|(?<=[^\\s,:])\\s*$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.terminator.rule.css"
+        }
+      },
+      "contentName": "meta.property-value.css",
+      "patterns": [
+        {
+          "include": "#interpolation-ts"
+        },
+        {
+          "include": "source.css#comment-block"
+        },
+        {
+          "match": "(?i)(?<![-\\w!.#$@%\\\\])(?:initial|inherit|unset|revert(?:-layer)?|auto|scroll-position|contents)(?![-\\w(\\\\])",
+          "name": "support.constant.property-value.css"
+        },
+        {
+          "match": "(?<![-\\w!.#$@%\\\\])--(?:[-\\w]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))+(?![-\\w(\\\\])",
+          "name": "variable.css"
+        },
+        {
+          "match": "(?<![-\\w!.#$@%\\\\])(?!--)-?(?:[a-zA-Z_]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))(?:[-\\w]|[^\\x00-\\x7F]|\\\\(?:[0-9a-fA-F]{1,6}|.))*(?![-\\w(\\\\])",
+          "name": "support.type.property-name.css"
+        },
+        {
+          "include": "source.css#property-values"
+        }
+      ]
+    }
+  }
+}

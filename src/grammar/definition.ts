@@ -12,6 +12,8 @@ interface InjectionGrammarOptions {
 
 type TextMateGrammar = Record<string, unknown>
 
+const templateBlockScope = `meta.embedded.block.css.${scopeSuffix}`
+
 /** Grammars cannot follow imports, so they match every exported tag name of every library. */
 function getStaticGrammarTags(): ReadonlyMap<string, TemplateTag> {
   const tags = new Map<string, TemplateTag>()
@@ -30,9 +32,7 @@ export function createInjectionGrammar(options: InjectionGrammarOptions): TextMa
   const styledTagNames = getTagNames(tags, 'styled')
   const namedTagNames = getTagNames(tags, 'css', 'globalStyle')
   const keyframesTagNames = getTagNames(tags, 'keyframes')
-  const interpolationName = `meta.embedded.line.${options.language === 'typescript' ? 'ts' : 'js'}`
-  const interpolationKey = `interpolation-${options.language === 'typescript' ? 'ts' : 'js'}`
-  const expressionScope = `source.${options.language === 'typescript' ? 'ts' : 'js'}#expression`
+  const interpolationKey = getInterpolationKey(options.language)
   const typeArgument = createTypeArgumentPattern()
 
   return {
@@ -80,18 +80,7 @@ export function createInjectionGrammar(options: InjectionGrammarOptions): TextMa
         name: 'meta.selector.css',
         patterns: [{ include: 'source.css#selector-innards' }],
       },
-      [interpolationKey]: {
-        name: interpolationName,
-        begin: '\\$\\{',
-        beginCaptures: {
-          0: { name: `punctuation.definition.template-expression.begin.${scopeSuffix}` },
-        },
-        end: '\\}',
-        endCaptures: {
-          0: { name: `punctuation.definition.template-expression.end.${scopeSuffix}` },
-        },
-        patterns: [{ include: expressionScope }],
-      },
+      [interpolationKey]: createInterpolationPattern(options.language),
       'root-declaration': {
         patterns: [
           createDeclarationPattern('--[-_a-zA-Z][-_a-zA-Z0-9]*', 'variable.css', interpolationKey),
@@ -103,6 +92,138 @@ export function createInjectionGrammar(options: InjectionGrammarOptions): TextMa
         ],
       },
     },
+  }
+}
+
+const cssWideKeywords = 'initial|inherit|unset|revert(?:-layer)?'
+const easingKeywords = 'linear|ease(?:-in(?:-out)?|-out)?|step-(?:start|end)'
+const escapeExpression = '\\\\(?:[0-9a-fA-F]{1,6}|.)'
+const identifierCharacter = `(?:[-\\w]|[^\\x00-\\x7F]|${escapeExpression})`
+const identifierExpression = `-?(?:[a-zA-Z_]|[^\\x00-\\x7F]|${escapeExpression})${identifierCharacter}*`
+const customPropertyExpression = `--${identifierCharacter}+`
+// Identifiers that are whole tokens: not part of a dimension, `!important`, or a hex color, and
+// not a function name.
+const identifierBefore = '(?<![-\\w!.#$@%\\\\])'
+const identifierAfter = '(?![-\\w(\\\\])'
+
+/**
+ * Declarations whose values name other things: identifiers that are not keywords of the property
+ * get `identifierScope`, while the CSS grammar leaves them unscoped or scopes them by accident
+ * (`background` as a deprecated system color).
+ */
+const identifierValueDeclarations = [
+  {
+    key: 'animation',
+    properties: '(?:-[a-z]+-)?animation(?:-name)?',
+    keywords: `none|auto|${easingKeywords}|infinite|normal|reverse|alternate(?:-reverse)?|forwards|backwards|both|running|paused`,
+    identifierScope: 'variable.parameter.keyframe-list.css',
+    // A `<dashed-ident>` is an `animation-timeline` value, not a keyframes name.
+    customPropertyScope: undefined,
+  },
+  {
+    key: 'transition',
+    properties: '(?:-[a-z]+-)?transition(?:-property)?',
+    keywords: `none|all|${easingKeywords}|normal|allow-discrete`,
+    identifierScope: 'support.type.property-name.css',
+    customPropertyScope: 'variable.css',
+  },
+  {
+    key: 'will-change',
+    properties: 'will-change',
+    keywords: 'auto|scroll-position|contents',
+    identifierScope: 'support.type.property-name.css',
+    customPropertyScope: 'variable.css',
+  },
+] as const
+
+/**
+ * Takes over the declarations in `identifierValueDeclarations` inside templates. It is a separate
+ * injection because nested rule lists are tokenized by the CSS grammar itself, where only
+ * injections can add patterns.
+ */
+export function createValueInjectionGrammar(options: {
+  language: GrammarLanguage
+  scopeName: string
+}): TextMateGrammar {
+  const interpolationKey = getInterpolationKey(options.language)
+  const cssInTemplate = `${templateBlockScope} source.css`
+  const outsideValues = '- meta.property-value - meta.selector - comment'
+  const repository: Record<string, TextMateGrammar> = {
+    [interpolationKey]: createInterpolationPattern(options.language),
+  }
+
+  for (const declaration of identifierValueDeclarations) {
+    repository[`${declaration.key}-declaration`] = {
+      begin: `(?i)(?:^|(?<=[;{\`]))(\\s*)(${declaration.properties})(\\s*)(:)`,
+      beginCaptures: {
+        2: { name: 'meta.property-name.css support.type.property-name.css' },
+        4: { name: 'punctuation.separator.key-value.css' },
+      },
+      // A line that does not end with `,` or `:` ends the value even without `;`, like
+      // declarations at the template root, so a missing `;` cannot swallow later lines.
+      end: '(;)|(?=[})`])|(?<=[^\\s,:])\\s*$',
+      endCaptures: {
+        1: { name: 'punctuation.terminator.rule.css' },
+      },
+      contentName: 'meta.property-value.css',
+      patterns: [
+        { include: `#${interpolationKey}` },
+        { include: 'source.css#comment-block' },
+        {
+          match: `(?i)${identifierBefore}(?:${cssWideKeywords}|${declaration.keywords})${identifierAfter}`,
+          name: 'support.constant.property-value.css',
+        },
+        ...(declaration.customPropertyScope
+          ? [
+              {
+                match: `${identifierBefore}${customPropertyExpression}${identifierAfter}`,
+                name: declaration.customPropertyScope,
+              },
+            ]
+          : []),
+        {
+          match: `${identifierBefore}(?!--)${identifierExpression}${identifierAfter}`,
+          name: declaration.identifierScope,
+        },
+        { include: 'source.css#property-values' },
+      ],
+    }
+  }
+
+  return {
+    $schema: 'https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json',
+    scopeName: options.scopeName,
+    // Selectors cannot tell which of nested scopes is innermost, so templates and expressions
+    // inside interpolations are told apart up to one level of nesting: CSS directly in a
+    // template, or CSS in a template inside an interpolation, but not code inside an
+    // interpolation.
+    injectionSelector: [
+      `L:${cssInTemplate} - meta.embedded.line ${outsideValues}`,
+      `L:meta.embedded.line ${cssInTemplate} - (meta.embedded.line ${templateBlockScope} meta.embedded.line) ${outsideValues}`,
+    ].join(', '),
+    patterns: identifierValueDeclarations.map(({ key }) => ({ include: `#${key}-declaration` })),
+    repository,
+  }
+}
+
+function getInterpolationKey(language: GrammarLanguage) {
+  return `interpolation-${language === 'typescript' ? 'ts' : 'js'}`
+}
+
+function createInterpolationPattern(language: GrammarLanguage): TextMateGrammar {
+  const extension = language === 'typescript' ? 'ts' : 'js'
+
+  return {
+    name: `meta.embedded.line.${extension}`,
+    begin: '\\$\\{',
+    beginCaptures: {
+      0: { name: `punctuation.definition.template-expression.begin.${scopeSuffix}` },
+    },
+    end: '\\}',
+    endCaptures: {
+      0: { name: `punctuation.definition.template-expression.end.${scopeSuffix}` },
+    },
+    patterns: [{ include: `source.${extension}#expression` }],
   }
 }
 
@@ -165,7 +286,7 @@ function createTemplatePattern(
   )
 
   return {
-    name: `meta.embedded.block.css.${scopeSuffix}`,
+    name: templateBlockScope,
     contentName: 'source.css',
     begin: `(?<![_$[:alnum:].])(?:(?:[_$[:alpha:]][_$[:alnum:]]*)\\s*\\.\\s*)?(${tagExpression})${options.suffix}`,
     beginCaptures,

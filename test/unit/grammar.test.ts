@@ -78,8 +78,22 @@ async function loadGrammar(scopeName: string) {
   await onigurumaReady
 
   const grammarPaths: Record<string, string> = {
-    'css-tagged-templates.injection': join(workspaceRoot, 'syntaxes/typescript.injection.json'),
-    'css-tagged-templates-js.injection': join(workspaceRoot, 'syntaxes/javascript.injection.json'),
+    'source.css-tagged-templates.injection': join(
+      workspaceRoot,
+      'syntaxes/typescript.injection.json',
+    ),
+    'source.css-tagged-templates-js.injection': join(
+      workspaceRoot,
+      'syntaxes/javascript.injection.json',
+    ),
+    'source.css-tagged-templates.values.injection': join(
+      workspaceRoot,
+      'syntaxes/typescript.values.injection.json',
+    ),
+    'source.css-tagged-templates-js.values.injection': join(
+      workspaceRoot,
+      'syntaxes/javascript.values.injection.json',
+    ),
     'source.css': join(vscodeExtensionsRoot, 'css/syntaxes/css.tmLanguage.json'),
     'source.js': join(vscodeExtensionsRoot, 'javascript/syntaxes/JavaScript.tmLanguage.json'),
     'source.js.jsx': join(
@@ -106,9 +120,12 @@ async function loadGrammar(scopeName: string) {
     },
     getInjections: (requestedScopeName) => {
       return requestedScopeName === 'source.ts' || requestedScopeName === 'source.tsx'
-        ? ['css-tagged-templates.injection']
+        ? ['source.css-tagged-templates.injection', 'source.css-tagged-templates.values.injection']
         : requestedScopeName === 'source.js' || requestedScopeName === 'source.js.jsx'
-          ? ['css-tagged-templates-js.injection']
+          ? [
+              'source.css-tagged-templates-js.injection',
+              'source.css-tagged-templates-js.values.injection',
+            ]
           : []
     },
   })
@@ -578,6 +595,170 @@ describe('CSS tagged template TextMate grammar', () => {
       scopesAtOffset(openStepLines[4], openStepTokens[4], openStepLines[4].indexOf('const')),
     ).not.toContain('source.css')
   })
+
+  it.each([
+    ['TypeScript', 'source.ts'],
+    ['TypeScript React', 'source.tsx'],
+    ['JavaScript', 'source.js'],
+    ['JavaScript React', 'source.js.jsx'],
+  ])('highlights keyframes names in animation values in %s', async (_, scopeName) => {
+    const grammar = await loadGrammar(scopeName)
+
+    if (!grammar) {
+      throw new Error(`Unable to load ${scopeName} grammar`)
+    }
+
+    let ruleStack = INITIAL
+    const lines = [
+      "import styled, { css } from 'styled-components'",
+      'const Wrapper = styled.section`',
+      '  animation-name: fadeIn, slide-up !important;',
+      '  .track {',
+      '    animation: trustMarquee 30s linear infinite;',
+      '    -webkit-animation: PULSE 1s steps(4, jump-end) none;',
+      '    animation:',
+      '      spin 1s cubic-bezier(0.1, 0.2, 0.3, 1) both,',
+      '      glow 2s ease-in-out;',
+      '    color: red; animation: wobble 1s;',
+      '  }',
+      '  animation: ${fade} 1s linear',
+      '  color: blue;',
+      '  ${() => ({ animation: active })}',
+      '  ${({ $on }) => $on && css`animation: blink 1s;`}',
+      '`',
+      'const style = { animation: plain }',
+    ]
+    const tokenizedLines = lines.map((line) => {
+      const result = grammar.tokenizeLine(line, ruleStack)
+      ruleStack = result.ruleStack
+      return result.tokens
+    })
+    const scopesOf = (lineIndex: number, text: string) =>
+      scopesAtOffset(
+        lines[lineIndex],
+        tokenizedLines[lineIndex],
+        lines[lineIndex].indexOf(text, lines[lineIndex].indexOf(':')),
+      )
+    const keyframesName = 'variable.parameter.keyframe-list.css'
+
+    for (const [lineIndex, name] of [
+      [2, 'fadeIn'],
+      [2, 'slide-up'],
+      [4, 'trustMarquee'],
+      [5, 'PULSE'],
+      [7, 'spin'],
+      [8, 'glow'],
+      [9, 'wobble'],
+      [14, 'blink'],
+    ] as const) {
+      expect(scopesOf(lineIndex, name), name).toContain(keyframesName)
+    }
+
+    for (const [lineIndex, text] of [
+      [2, 'important'],
+      [4, '30s'],
+      [4, 'linear'],
+      [4, 'infinite'],
+      [5, 'steps'],
+      [5, 'jump-end'],
+      [5, 'none'],
+      [7, 'cubic-bezier'],
+      [7, 'both'],
+      [8, 'ease-in-out'],
+      [11, 'fade'],
+      [13, 'active'],
+      [16, 'plain'],
+    ] as const) {
+      expect(scopesOf(lineIndex, text), text).not.toContain(keyframesName)
+    }
+
+    expect(scopesOf(4, 'linear')).toContain('support.constant.property-value.css')
+    expect(
+      scopesAtOffset(lines[5], tokenizedLines[5], lines[5].indexOf('-webkit-animation')),
+    ).toContain('support.type.property-name.css')
+    // A root declaration without `;` ends at the line end.
+    expect(scopesAtOffset(lines[12], tokenizedLines[12], lines[12].indexOf('color'))).toContain(
+      'support.type.property-name.css',
+    )
+    expect(
+      scopesAtOffset(lines[13], tokenizedLines[13], lines[13].indexOf('animation')),
+    ).not.toContain('support.type.property-name.css')
+    expect(scopesAtOffset(lines[16], tokenizedLines[16], lines[16].indexOf('const'))).not.toContain(
+      'source.css',
+    )
+  })
+
+  it.each([
+    ['TypeScript', 'source.ts'],
+    ['JavaScript', 'source.js'],
+  ])(
+    'highlights property names in transition and will-change values in %s',
+    async (_, scopeName) => {
+      const grammar = await loadGrammar(scopeName)
+
+      if (!grammar) {
+        throw new Error(`Unable to load ${scopeName} grammar`)
+      }
+
+      let ruleStack = INITIAL
+      const lines = [
+        "import styled from 'styled-components'",
+        'const Bar = styled.div`',
+        '  transition: width 0.3s ease, background 0.2s, --accent 1s allow-discrete;',
+        '  .fill {',
+        '    -webkit-transition-property: transform, all;',
+        '    will-change: opacity, scroll-position;',
+        '    transition:',
+        '      color 0.2s ease,',
+        '      opacity 0.2s ease;',
+        '  }',
+        '  transition:',
+        '    color 0.2s ease,',
+        '    opacity 0.2s ease;',
+        '`',
+      ]
+      const tokenizedLines = lines.map((line) => {
+        const result = grammar.tokenizeLine(line, ruleStack)
+        ruleStack = result.ruleStack
+        return result.tokens
+      })
+      const scopesOf = (lineIndex: number, text: string) =>
+        scopesAtOffset(
+          lines[lineIndex],
+          tokenizedLines[lineIndex],
+          lines[lineIndex].indexOf(text, lines[lineIndex].indexOf(':')),
+        )
+      const propertyName = 'support.type.property-name.css'
+
+      for (const [lineIndex, name] of [
+        [2, 'width'],
+        [2, 'background'],
+        [4, 'transform'],
+        [5, 'opacity'],
+        [7, 'color'],
+        [8, 'opacity'],
+        [11, 'color'],
+        [12, 'opacity'],
+      ] as const) {
+        expect(scopesOf(lineIndex, name), name).toContain(propertyName)
+        expect(scopesOf(lineIndex, name), name).not.toContain('invalid.deprecated.color.system.css')
+      }
+
+      for (const [lineIndex, keyword] of [
+        [2, 'ease'],
+        [2, 'allow-discrete'],
+        [4, 'all'],
+        [5, 'scroll-position'],
+      ] as const) {
+        expect(scopesOf(lineIndex, keyword), keyword).toContain(
+          'support.constant.property-value.css',
+        )
+      }
+
+      expect(scopesOf(2, '--accent')).toContain('variable.css')
+      expect(scopesOf(2, '0.3s')).not.toContain(propertyName)
+    },
+  )
 
   it.each([
     ['TypeScript React', 'source.tsx'],

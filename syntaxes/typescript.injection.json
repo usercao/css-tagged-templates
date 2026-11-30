@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-  "scopeName": "css-tagged-templates.injection",
+  "scopeName": "source.css-tagged-templates.injection",
   "injectionSelector": "L:source.ts, L:source.tsx",
   "patterns": [
     {

@@ -22,6 +22,11 @@
   // Use the workspace TypeScript SDK so the editor type-checks with the same version as `yarn check`
   "js/ts.tsdk.path": "node_modules/typescript/lib",
 
+  // Let the generated TextMate grammars in syntaxes/ load their `$schema`
+  "json.schemaDownload.trustedDomains": {
+    "https://raw.githubusercontent.com/martinring/tmlanguage/": true
+  },
+
   // Markdown uses trailing spaces for explicit line breaks
   "[markdown]": {
     "files.trimTrailingWhitespace": false
