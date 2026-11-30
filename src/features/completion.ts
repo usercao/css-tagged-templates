@@ -77,6 +77,17 @@ const descriptorFallbackPropertyNames = new Map<string, ReadonlySet<string>>([
 ])
 
 type CssCompletionService = Pick<CssLanguageService, 'doComplete' | 'parseStylesheet'>
+type Documentation = CssCompletionItem['documentation']
+
+// CSS data documentation is most of a completion response, so it is only sent for the item the
+// user focuses, through `resolveCompletionItem`.
+const pendingDocumentation = new WeakMap<vscode.CompletionItem, NonNullable<Documentation>>()
+
+function setLazyDocumentation(completion: vscode.CompletionItem, documentation: Documentation) {
+  if (documentation) {
+    pendingDocumentation.set(completion, documentation)
+  }
+}
 
 /** A CSS document whose text after `prefixLength` maps 1:1 onto the host text at `sourceStart`. */
 interface CompletionDocument {
@@ -166,7 +177,23 @@ export class CssCompletionProvider implements vscode.CompletionItemProvider {
       return undefined
     }
 
-    return new vscode.CompletionList([...items, ...atRuleItems, ...selectorItems], true)
+    // VS Code filters a complete list locally while the word grows instead of requesting and
+    // transferring every candidate again. The list stays incomplete only while the text can still
+    // become an exact type selector, which is preselected with the typed casing.
+    const isIncomplete = selectorContext !== undefined && canBecomeTypeSelector(selectorContext.text)
+
+    return new vscode.CompletionList([...items, ...atRuleItems, ...selectorItems], isIncomplete)
+  }
+
+  resolveCompletionItem(item: vscode.CompletionItem): vscode.CompletionItem {
+    const documentation = pendingDocumentation.get(item)
+
+    if (documentation !== undefined) {
+      item.documentation = toDocumentation(documentation)
+      pendingDocumentation.delete(item)
+    }
+
+    return item
   }
 }
 
@@ -214,6 +241,26 @@ function getSelectorCompletionItems(
 
 function isTypeSelectorCompletion(item: CssCompletionItem) {
   return !item.label.startsWith(':') && /^[a-zA-Z][\w-]*$/.test(item.label)
+}
+
+let typeSelectorNames: readonly string[] | undefined
+
+/** Whether typing more letters can turn `text` into a type selector such as `div`. */
+function canBecomeTypeSelector(text: string) {
+  if (!/^[a-zA-Z][\w-]*$/.test(text)) {
+    return false
+  }
+
+  if (!typeSelectorNames) {
+    const document = TextDocument.create(`${virtualDocumentScheme}:/type-selectors`, 'css', 1, '')
+
+    typeSelectorNames = getCssCompletionItems(cssLanguageService, document, document.positionAt(0))
+      .filter(isTypeSelectorCompletion)
+      .map((item) => item.label.toLowerCase())
+  }
+
+  const prefix = text.toLowerCase()
+  return typeSelectorNames.some((name) => name.startsWith(prefix))
 }
 
 function getCssCompletionItems(
@@ -290,7 +337,6 @@ function getAtRuleCompletionItems(
         (property) =>
           property.atRule === context.atRuleName || fallbackPropertyNames?.has(property.name),
       )
-      .filter((property) => property.name.startsWith(context.text.toLowerCase()))
       .filter((property) => !existingLabels.has(property.name))
       .map((property) =>
         toDataPropertyCompletionItem(property, document, context.sourceStart, context.text.length),
@@ -303,7 +349,6 @@ function getAtRuleCompletionItems(
         nestedAtRuleNames.has(atRule.name) ||
         (context.allowsTopLevelRules && globalStyleAtRuleNames.has(atRule.name)),
     )
-    .filter((atRule) => atRule.name.startsWith(context.text.toLowerCase()))
     .filter((atRule) => !existingLabels.has(atRule.name))
     .map((atRule) =>
       toAtRuleCompletionItem(atRule, document, context.sourceStart, context.text.length),
@@ -319,7 +364,7 @@ function toAtRuleCompletionItem(
   const completion = new vscode.CompletionItem(atRule.name, vscode.CompletionItemKind.Keyword)
 
   completion.detail = 'CSS at-rule'
-  completion.documentation = toDocumentation(atRule.description)
+  setLazyDocumentation(completion, atRule.description)
   completion.filterText = atRule.name
   completion.range = new vscode.Range(
     document.positionAt(sourceStart),
@@ -340,7 +385,7 @@ function toDataPropertyCompletionItem(
   const completion = new vscode.CompletionItem(property.name, vscode.CompletionItemKind.Property)
 
   completion.detail = property.syntax
-  completion.documentation = toDocumentation(property.description)
+  setLazyDocumentation(completion, property.description)
   completion.filterText = property.name
   completion.range = new vscode.Range(
     document.positionAt(sourceStart),
@@ -481,7 +526,7 @@ function toCompletionItem(
   }
 
   completion.detail = item.detail
-  completion.documentation = toDocumentation(item.documentation)
+  setLazyDocumentation(completion, item.documentation)
   completion.filterText ??= item.filterText
   completion.preselect = item.preselect
   completion.command = item.command
@@ -531,7 +576,7 @@ function toInsertText(text: string, format: number | undefined) {
   return format === InsertTextFormat.Snippet ? new vscode.SnippetString(text) : text
 }
 
-function toDocumentation(documentation: CssCompletionItem['documentation']) {
+function toDocumentation(documentation: Documentation) {
   if (!documentation) {
     return undefined
   }

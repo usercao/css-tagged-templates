@@ -48,6 +48,7 @@ interface DirectCompletionProvider {
     position: vscode.Position,
     token: vscode.CancellationToken,
   ): vscode.CompletionList | undefined
+  resolveCompletionItem(item: vscode.CompletionItem): vscode.CompletionItem
 }
 
 interface DirectCompletionProviderConstructor {
@@ -2524,6 +2525,57 @@ export async function run(): Promise<void> {
         ?.items ?? []
 
     assert.deepEqual(extensionItems(items).map(completionLabel), ['safe'])
+  })
+
+  await runCase('returns complete lists and resolves documentation on demand', async () => {
+    const provider = await createDirectProvider(extension.extensionPath)
+    const request = await directProviderRequest(styledSource('colo'))
+    const list = provider.provideCompletionItems(
+      request.document,
+      request.position,
+      neverCancelledToken,
+    )
+    const color = findExtensionItem(list?.items ?? [], 'color')
+
+    assert.equal(list?.isIncomplete, false)
+    assert.ok(color)
+    assert.equal(color.documentation, undefined)
+    assert.ok(provider.resolveCompletionItem(color).documentation)
+
+    const resolved = await vscode.commands.executeCommand<vscode.CompletionList>(
+      'vscode.executeCompletionItemProvider',
+      request.document.uri,
+      request.position,
+      undefined,
+      1_000,
+    )
+
+    assert.ok(findExtensionItem(resolved.items, 'color')?.documentation)
+
+    // `di` can still become the exact type selector `div`, which is only preselected on request.
+    const selectorRequest = await directProviderRequest(styledSource('di'))
+
+    assert.equal(
+      provider.provideCompletionItems(
+        selectorRequest.document,
+        selectorRequest.position,
+        neverCancelledToken,
+      )?.isIncomplete,
+      true,
+    )
+
+    // VS Code refilters a complete list locally, also after deleting back to `@`.
+    const atRuleRequest = await directProviderRequest(atRuleSource('@med'))
+    const atRuleLabels = (
+      provider.provideCompletionItems(
+        atRuleRequest.document,
+        atRuleRequest.position,
+        neverCancelledToken,
+      )?.items ?? []
+    ).map(completionLabel)
+
+    assert.ok(atRuleLabels.includes('@media'))
+    assert.ok(atRuleLabels.includes('@supports'))
   })
 
   await runCase(

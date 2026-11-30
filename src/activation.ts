@@ -302,6 +302,8 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
           withLanguageRuntime(document, token, undefined, (runtime) =>
             runtime.completionProvider.provideCompletionItems(document, position, token),
           ),
+        resolveCompletionItem: (item) =>
+          languageRuntime.current?.completionProvider.resolveCompletionItem(item) ?? item,
       },
       ...cssCompletionTriggerCharacters,
     ),
