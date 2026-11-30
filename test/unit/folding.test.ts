@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { TextDocument } from 'vscode-languageserver-textdocument'
 
 import { getCssFoldingRanges } from '../../src/css/folding'
-import { analyzeTemplates, findTemplate } from '../../src/template/locate'
-import { virtualCssFor } from './helpers'
+import { analyzeTemplates } from '../../src/template/locate'
+import { findTemplate, virtualCssFor } from './helpers'
 
 function getRanges(source: string, staticCssAnchor: string) {
   const template = findTemplate(source, source.indexOf(staticCssAnchor), 'typescriptreact')

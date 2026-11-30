@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getCSSLanguageService, type LanguageService } from 'vscode-css-languageservice'
 
 import { getMappedCssHover } from '../../src/css/hover'
-import { findTemplate } from '../../src/template/locate'
-import { virtualCssFor } from './helpers'
+import { findTemplate, virtualCssFor } from './helpers'
 
 const cursorMarker = '/*cursor*/'
 const cssLanguageService = getCSSLanguageService()

@@ -1,6 +1,23 @@
 import { createVirtualCssDocument, type VirtualCssDocument } from '../../src/css/virtualDocument'
-import { findTemplate } from '../../src/template/locate'
+import type { TemplateLibraryProfile } from '../../src/libraries/profiles'
+import { analyzeTemplates, findTemplateAt } from '../../src/template/locate'
 import type { Template } from '../../src/template/types'
+
+/** Analyzes `source` and picks the template whose static CSS contains `cursorOffset`. */
+export function findTemplate(
+  source: string,
+  cursorOffset: number,
+  languageId: string,
+  templateLibraries?: readonly TemplateLibraryProfile[],
+): Template | undefined {
+  if (cursorOffset < 0 || cursorOffset > source.length) {
+    return undefined
+  }
+
+  const templates = analyzeTemplates(source, languageId, templateLibraries)
+
+  return templates && findTemplateAt(templates, cursorOffset)
+}
 
 /** The virtual CSS document that the extension builds for a template. */
 export function virtualCssFor(template: Template): VirtualCssDocument {

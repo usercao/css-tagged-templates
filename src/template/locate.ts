@@ -98,21 +98,6 @@ export function analyzeTemplates(
   return templates
 }
 
-export function findTemplate(
-  source: string,
-  cursorOffset: number,
-  languageId: string,
-  templateLibraries: readonly TemplateLibraryProfile[] = getTemplateLibraryProfiles(),
-): Template | undefined {
-  if (cursorOffset < 0 || cursorOffset > source.length) {
-    return undefined
-  }
-
-  const templates = analyzeTemplates(source, languageId, templateLibraries)
-
-  return templates && findTemplateAt(templates, cursorOffset)
-}
-
 /** Picks the innermost template whose static CSS contains the cursor. */
 export function findTemplateAt(
   templates: readonly Template[],

@@ -101,10 +101,6 @@ export class CssCompletionProvider implements vscode.CompletionItemProvider {
     private readonly cssCompletionService?: CssCompletionService,
   ) {}
 
-  invalidateDocument(uri: string): void {
-    this.templateCache.invalidateDocument(uri)
-  }
-
   provideCompletionItems(
     document: vscode.TextDocument,
     position: vscode.Position,

@@ -18,7 +18,7 @@ import {
 import { createVirtualCssText, mapVirtualRangeToSourceOffsets } from '../../src/css/virtualDocument'
 import { getTemplateLibraryProfiles } from '../../src/libraries/profiles'
 import { TemplateCache } from '../../src/template/cache'
-import { findTemplate } from '../../src/template/locate'
+import { findTemplate } from './helpers'
 
 const cursorMarker = '/*cursor*/'
 

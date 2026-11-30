@@ -3,9 +3,10 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-import { analyzeTemplates, findTemplate } from '../../src/template/locate'
+import { analyzeTemplates } from '../../src/template/locate'
 import { parseSource } from '../../src/template/parse'
 import type { TemplateTag } from '../../src/template/types'
+import { findTemplate } from './helpers'
 
 const manualFixtureSource = readFileSync(
   fileURLToPath(new URL('../fixtures/workspace/example.tsx', import.meta.url)),
