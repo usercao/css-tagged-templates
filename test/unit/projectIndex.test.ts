@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TextDocument } from 'vscode-languageserver-textdocument'
 
 import { isCssOffsetProtected } from '../../src/css/scanner'
 import {
@@ -191,6 +192,28 @@ describe('ProjectCssIndex', () => {
 
     expect(candidates()).toEqual(['--renamed@a.css'])
     expect(index.getDefinitions('--shared', consumerUri, resolveCssImport)).toEqual([])
+  })
+
+  it('records VS Code positions for indexed occurrences across line break styles', () => {
+    const index = new ProjectCssIndex()
+    const source = ':root {\r\n  --a: 1px;\r  --b: 2px;\n}\r\n.x { width: var(--a); }'
+    const textDocument = TextDocument.create(uri('mixed.css'), 'css', 1, source)
+
+    index.updateDocument({
+      languageId: 'css',
+      relativePath: 'mixed.css',
+      source,
+      uri: uri('mixed.css'),
+    })
+
+    const occurrences = [...index.getReferences('--a', true), ...index.getReferences('--b', true)]
+
+    expect(occurrences).toHaveLength(3)
+
+    for (const occurrence of occurrences) {
+      expect(occurrence.startPosition).toEqual(textDocument.positionAt(occurrence.start))
+      expect(occurrence.endPosition).toEqual(textDocument.positionAt(occurrence.end))
+    }
   })
 
   it('detects a custom property prefix typed as the first var() argument', () => {

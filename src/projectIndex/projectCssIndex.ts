@@ -11,11 +11,20 @@ export interface ProjectIndexDocument {
   uri: string
 }
 
+/** A zero-based line and UTF-16 character, as VS Code positions count them. */
+export interface TextPosition {
+  character: number
+  line: number
+}
+
 export interface IndexedCssCustomProperty {
   end: number
+  /** Computed while indexing, so locations need no document to be opened. */
+  endPosition: TextPosition
   name: string
   relativePath: string
   start: number
+  startPosition: TextPosition
   uri: string
 }
 
@@ -163,6 +172,7 @@ export class ProjectCssIndex {
   ): void {
     const definitions: IndexedCssCustomProperty[] = []
     const references: IndexedCssCustomProperty[] = []
+    const toPosition = createPositionLookup(document.source)
     const cssImports =
       isHostDocument(document) || isCssDocument(document)
         ? getCssImportSpecifiers(document.source)
@@ -170,8 +180,8 @@ export class ProjectCssIndex {
 
     if (isCssDocument(document)) {
       const occurrences = getCssCustomPropertyOccurrences(document.source, 0)
-      definitions.push(...toIndexedProperties(occurrences.definitions, document))
-      references.push(...toIndexedProperties(occurrences.references, document))
+      definitions.push(...toIndexedProperties(occurrences.definitions, document, toPosition))
+      references.push(...toIndexedProperties(occurrences.references, document, toPosition))
     } else if (isHostDocument(document)) {
       const hostTemplates =
         templates ?? analyzeTemplates(document.source, document.languageId, templateLibraries)
@@ -182,8 +192,8 @@ export class ProjectCssIndex {
           template.bodyStart,
           template.dialect === 'scss',
         )
-        definitions.push(...toIndexedProperties(occurrences.definitions, document))
-        references.push(...toIndexedProperties(occurrences.references, document))
+        definitions.push(...toIndexedProperties(occurrences.definitions, document, toPosition))
+        references.push(...toIndexedProperties(occurrences.references, document, toPosition))
       }
     }
 
@@ -540,10 +550,55 @@ function readCustomProperty(source: string, start: number): CssCustomPropertyTok
 function toIndexedProperties(
   properties: readonly CssCustomPropertyToken[],
   document: ProjectIndexDocument,
+  toPosition: (offset: number) => TextPosition,
 ): IndexedCssCustomProperty[] {
   return properties.map((property) => ({
     ...property,
+    endPosition: toPosition(property.end),
     relativePath: document.relativePath,
+    startPosition: toPosition(property.start),
     uri: document.uri,
   }))
+}
+
+/** Converts offsets to positions, treating `\r\n`, `\n`, and `\r` as line breaks like VS Code. */
+export function createPositionLookup(source: string): (offset: number) => TextPosition {
+  let lineStarts: number[] | undefined
+
+  return (offset) => {
+    lineStarts ??= getLineStarts(source)
+
+    let low = 0
+    let high = lineStarts.length - 1
+
+    while (low < high) {
+      const middle = (low + high + 1) >>> 1
+
+      if (lineStarts[middle] <= offset) {
+        low = middle
+      } else {
+        high = middle - 1
+      }
+    }
+
+    return { character: offset - lineStarts[low], line: low }
+  }
+}
+
+function getLineStarts(source: string): number[] {
+  const lineStarts = [0]
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]
+
+    if (character === '\r' || character === '\n') {
+      if (character === '\r' && source[index + 1] === '\n') {
+        index += 1
+      }
+
+      lineStarts.push(index + 1)
+    }
+  }
+
+  return lineStarts
 }

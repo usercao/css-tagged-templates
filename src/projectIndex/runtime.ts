@@ -738,11 +738,15 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
     this.statusBarItem.show()
   }
 
-  private async toLocations(
+  /**
+   * Positions come from the index, so results never open documents, which would also make the
+   * extension validate every file that a reference lives in.
+   */
+  private toLocations(
     entries: readonly IndexedCssCustomProperty[],
     token: vscode.CancellationToken,
-  ): Promise<vscode.Location[]> {
-    const documents = new Map<string, vscode.TextDocument>()
+  ): vscode.Location[] {
+    const uris = new Map<string, vscode.Uri>()
     const locations: vscode.Location[] = []
 
     for (const entry of entries) {
@@ -750,25 +754,22 @@ class WorkspaceProjectCssIndexRuntime implements ProjectCssIndexRuntime {
         return []
       }
 
-      let document = documents.get(entry.uri)
+      let uri = uris.get(entry.uri)
 
-      if (!document) {
-        try {
-          document =
-            vscode.workspace.textDocuments.find(
-              (candidate) => candidate.uri.toString() === entry.uri,
-            ) ?? (await vscode.workspace.openTextDocument(vscode.Uri.parse(entry.uri)))
-        } catch {
-          this.deleteIndexedDocument(entry.uri)
-          continue
-        }
-        documents.set(entry.uri, document)
+      if (!uri) {
+        uri = vscode.Uri.parse(entry.uri)
+        uris.set(entry.uri, uri)
       }
 
       locations.push(
         new vscode.Location(
-          document.uri,
-          new vscode.Range(document.positionAt(entry.start), document.positionAt(entry.end)),
+          uri,
+          new vscode.Range(
+            entry.startPosition.line,
+            entry.startPosition.character,
+            entry.endPosition.line,
+            entry.endPosition.character,
+          ),
         ),
       )
     }
