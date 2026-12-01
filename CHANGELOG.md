@@ -2,6 +2,14 @@
 
 All notable changes to this extension are documented in this file.
 
+## 1.1.0 - 2026-12-01
+
+### Features
+
+- New `cssTaggedTemplates.languageFeatures.enabled` setting. Set it to `false` to keep only syntax
+  highlighting: completion, hover, diagnostics, quick fixes, colors, folding, and the project CSS
+  index are turned off and their runtimes are not loaded.
+
 ## 1.0.5 - 2026-11-30
 
 ### Fixes

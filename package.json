@@ -1,7 +1,7 @@
 {
   "name": "css-tagged-templates",
   "displayName": "CSS Tagged Templates",
-  "version": "1.0.5",
+  "version": "1.1.0",
   "description": "CSS syntax highlighting, folding, IntelliSense, and diagnostics for CSS-in-JS tagged templates.",
   "categories": [
     "Programming Languages"
