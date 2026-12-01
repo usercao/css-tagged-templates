@@ -38,6 +38,9 @@ Templates are recognized only when the tag is imported from an enabled module.
 
 ## Settings
 
+- `cssTaggedTemplates.languageFeatures.enabled`
+  - Enable all language features; when `false`, only syntax highlighting remains.
+  - Default: `true`
 - `cssTaggedTemplates.validate`
   - Enable CSS diagnostics.
   - Default: `true`

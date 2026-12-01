@@ -1,10 +1,16 @@
 import * as vscode from 'vscode'
 
-import { clearConfigurationCache, getTemplateLibraries, isProjectIndexEnabled } from './config'
+import {
+  clearConfigurationCache,
+  getTemplateLibraries,
+  isLanguageFeaturesEnabled,
+  isProjectIndexEnabled,
+} from './config'
 import { warnAboutConflictingExtensions } from './conflictingExtensions'
 import {
   extensionDisplayName,
   hostLanguageIds,
+  languageFeaturesEnabledConfiguration,
   librariesConfiguration,
   projectIndexEnabledConfiguration,
   validateConfiguration,
@@ -44,6 +50,7 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
   >()
   const diagnosticTimers = new Map<string, ReturnType<typeof setTimeout>>()
   let preloadTimer: ReturnType<typeof setTimeout> | undefined
+  let languageFeatureProviders: vscode.Disposable | undefined
   let isDisposed = false
   let hasSettledReady = false
   let rejectReady!: (reason?: unknown) => void
@@ -70,7 +77,7 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
   }
 
   const mightContainTemplates = (document: vscode.TextDocument) => {
-    if (!hostLanguageIds.has(document.languageId)) {
+    if (!isLanguageFeaturesEnabled() || !hostLanguageIds.has(document.languageId)) {
       return false
     }
 
@@ -87,6 +94,14 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
 
     templateImportCandidates.set(uri, { matches, profileKey, version: document.version })
     return matches
+  }
+
+  const cancelAllDiagnostics = () => {
+    for (const timer of diagnosticTimers.values()) {
+      clearTimeout(timer)
+    }
+
+    diagnosticTimers.clear()
   }
 
   const cancelDiagnostics = (uri: string) => {
@@ -210,6 +225,100 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
       ? undefined
       : projectIndexRuntime.use<Result | undefined>(callback, undefined)
 
+  const registerLanguageFeatureProviders = () =>
+    vscode.Disposable.from(
+      vscode.languages.registerCompletionItemProvider(
+        hostDocumentSelector,
+        {
+          provideCompletionItems: (document, position, token) =>
+            withLanguageRuntime(document, token, undefined, (runtime) =>
+              runtime.completionProvider.provideCompletionItems(document, position, token),
+            ),
+          resolveCompletionItem: (item) =>
+            languageRuntime.current?.completionProvider.resolveCompletionItem(item) ?? item,
+        },
+        ...cssCompletionTriggerCharacters,
+      ),
+      vscode.languages.registerHoverProvider(hostDocumentSelector, {
+        provideHover: (document, position, token) =>
+          withLanguageRuntime(document, token, undefined, (runtime) =>
+            runtime.hoverProvider.provideHover(document, position, token),
+          ),
+      }),
+      vscode.languages.registerCodeActionsProvider(
+        hostDocumentSelector,
+        {
+          provideCodeActions: (document, range, actionContext, token) =>
+            withLanguageRuntime(document, token, undefined, (runtime) =>
+              runtime.codeActionProvider.provideCodeActions(document, range, actionContext, token),
+            ),
+        },
+        { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
+      ),
+      vscode.languages.registerColorProvider(hostDocumentSelector, {
+        provideDocumentColors: (document, token) =>
+          withLanguageRuntime(document, token, undefined, (runtime) =>
+            runtime.colorProvider.provideDocumentColors(document, token),
+          ),
+        provideColorPresentations: (color, colorContext, token) =>
+          withLanguageRuntime(
+            colorContext.document,
+            token,
+            [],
+            (runtime) =>
+              runtime.colorProvider.provideColorPresentations(color, colorContext, token) ?? [],
+          ),
+      }),
+      vscode.languages.registerFoldingRangeProvider(hostDocumentSelector, {
+        provideFoldingRanges: (document, foldingContext, token) =>
+          withLanguageRuntime(document, token, undefined, (runtime) =>
+            runtime.foldingProvider.provideFoldingRanges(document, foldingContext, token),
+          ),
+      }),
+      vscode.languages.registerCompletionItemProvider(
+        hostDocumentSelector,
+        {
+          provideCompletionItems: (document, position, token) =>
+            withProjectIndexRuntime(mightContainTemplates(document), token, (runtime) =>
+              runtime.provideCompletionItems(document, position, token),
+            ),
+        },
+        ...cssCompletionTriggerCharacters,
+      ),
+      vscode.languages.registerDefinitionProvider(projectIndexDocumentSelector, {
+        provideDefinition: (document, position, token) =>
+          withProjectIndexRuntime(isProjectIndexDocument(document), token, (runtime) =>
+            runtime.provideDefinition(document, position, token),
+          ),
+      }),
+      vscode.languages.registerHoverProvider(projectIndexDocumentSelector, {
+        provideHover: (document, position, token) =>
+          withProjectIndexRuntime(isProjectIndexDocument(document), token, (runtime) =>
+            runtime.provideHover(document, position, token),
+          ),
+      }),
+      vscode.languages.registerReferenceProvider(projectIndexDocumentSelector, {
+        provideReferences: (document, position, referenceContext, token) =>
+          withProjectIndexRuntime(isProjectIndexDocument(document), token, (runtime) =>
+            runtime.provideReferences(document, position, referenceContext, token),
+          ),
+      }),
+    )
+
+  const enableLanguageFeatures = () => {
+    languageFeatureProviders ??= registerLanguageFeatureProviders()
+  }
+
+  const disableLanguageFeatures = () => {
+    languageFeatureProviders?.dispose()
+    languageFeatureProviders = undefined
+    cancelAllDiagnostics()
+    templateImportCandidates.clear()
+    // Disposing the language runtime also removes its diagnostics.
+    languageRuntime.reset()
+    projectIndexRuntime.reset()
+  }
+
   const checkConflictingExtensions = () =>
     void warnAboutConflictingExtensions({
       isInstalled: (extensionId) => vscode.extensions.getExtension(extensionId) !== undefined,
@@ -220,6 +329,10 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
     }).catch((error: unknown) => {
       console.error(`${extensionDisplayName}: unable to check for conflicting extensions.`, error)
     })
+
+  if (isLanguageFeaturesEnabled()) {
+    enableLanguageFeatures()
+  }
 
   preloadTimer = setTimeout(() => {
     preloadTimer = undefined
@@ -259,6 +372,20 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
       }
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(languageFeaturesEnabledConfiguration)) {
+        clearConfigurationCache()
+
+        if (isLanguageFeaturesEnabled()) {
+          enableLanguageFeatures()
+          preloadLanguageRuntime(vscode.window.activeTextEditor?.document)
+          preloadProjectIndex(vscode.window.activeTextEditor?.document)
+        } else {
+          disableLanguageFeatures()
+        }
+
+        return
+      }
+
       if (event.affectsConfiguration(projectIndexEnabledConfiguration)) {
         clearConfigurationCache()
 
@@ -294,82 +421,6 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
 
       refreshDiagnostics(runtime)
     }),
-    vscode.languages.registerCompletionItemProvider(
-      hostDocumentSelector,
-      {
-        provideCompletionItems: (document, position, token) =>
-          withLanguageRuntime(document, token, undefined, (runtime) =>
-            runtime.completionProvider.provideCompletionItems(document, position, token),
-          ),
-        resolveCompletionItem: (item) =>
-          languageRuntime.current?.completionProvider.resolveCompletionItem(item) ?? item,
-      },
-      ...cssCompletionTriggerCharacters,
-    ),
-    vscode.languages.registerHoverProvider(hostDocumentSelector, {
-      provideHover: (document, position, token) =>
-        withLanguageRuntime(document, token, undefined, (runtime) =>
-          runtime.hoverProvider.provideHover(document, position, token),
-        ),
-    }),
-    vscode.languages.registerCodeActionsProvider(
-      hostDocumentSelector,
-      {
-        provideCodeActions: (document, range, actionContext, token) =>
-          withLanguageRuntime(document, token, undefined, (runtime) =>
-            runtime.codeActionProvider.provideCodeActions(document, range, actionContext, token),
-          ),
-      },
-      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
-    ),
-    vscode.languages.registerColorProvider(hostDocumentSelector, {
-      provideDocumentColors: (document, token) =>
-        withLanguageRuntime(document, token, undefined, (runtime) =>
-          runtime.colorProvider.provideDocumentColors(document, token),
-        ),
-      provideColorPresentations: (color, colorContext, token) =>
-        withLanguageRuntime(
-          colorContext.document,
-          token,
-          [],
-          (runtime) =>
-            runtime.colorProvider.provideColorPresentations(color, colorContext, token) ?? [],
-        ),
-    }),
-    vscode.languages.registerFoldingRangeProvider(hostDocumentSelector, {
-      provideFoldingRanges: (document, foldingContext, token) =>
-        withLanguageRuntime(document, token, undefined, (runtime) =>
-          runtime.foldingProvider.provideFoldingRanges(document, foldingContext, token),
-        ),
-    }),
-    vscode.languages.registerCompletionItemProvider(
-      hostDocumentSelector,
-      {
-        provideCompletionItems: (document, position, token) =>
-          withProjectIndexRuntime(mightContainTemplates(document), token, (runtime) =>
-            runtime.provideCompletionItems(document, position, token),
-          ),
-      },
-      ...cssCompletionTriggerCharacters,
-    ),
-    vscode.languages.registerDefinitionProvider(projectIndexDocumentSelector, {
-      provideDefinition: (document, position, token) =>
-        withProjectIndexRuntime(isProjectIndexDocument(document), token, (runtime) =>
-          runtime.provideDefinition(document, position, token),
-        ),
-    }),
-    vscode.languages.registerHoverProvider(projectIndexDocumentSelector, {
-      provideHover: (document, position, token) =>
-        withProjectIndexRuntime(isProjectIndexDocument(document), token, (runtime) =>
-          runtime.provideHover(document, position, token),
-        ),
-    }),
-    vscode.languages.registerReferenceProvider(projectIndexDocumentSelector, {
-      provideReferences: (document, position, referenceContext, token) =>
-        withProjectIndexRuntime(isProjectIndexDocument(document), token, (runtime) =>
-          runtime.provideReferences(document, position, referenceContext, token),
-        ),
-    }),
     new vscode.Disposable(() => {
       isDisposed = true
 
@@ -377,11 +428,8 @@ export function activate(context: vscode.ExtensionContext): ActivationApi {
         clearTimeout(preloadTimer)
       }
 
-      for (const timer of diagnosticTimers.values()) {
-        clearTimeout(timer)
-      }
-
-      diagnosticTimers.clear()
+      languageFeatureProviders?.dispose()
+      cancelAllDiagnostics()
       settleReady(
         new Error(
           `${extensionDisplayName}: the CSS language runtime was disposed before initialization.`,

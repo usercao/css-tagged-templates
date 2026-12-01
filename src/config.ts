@@ -2,6 +2,7 @@ import * as vscode from 'vscode'
 
 import {
   configurationSection,
+  languageFeaturesEnabledSetting,
   librariesSetting,
   projectIndexEnabledSetting,
   validateSetting,
@@ -20,6 +21,7 @@ interface FolderConfiguration {
 // Settings are `resource`-scoped, so their values only differ between workspace folders.
 const folderConfigurations = new Map<string, FolderConfiguration>()
 let projectIndexEnabled: boolean | undefined
+let languageFeaturesEnabled: boolean | undefined
 
 export function getTemplateLibraries(resource: vscode.Uri): readonly TemplateLibraryProfile[] {
   return getFolderConfiguration(resource).libraries
@@ -38,9 +40,19 @@ export function isProjectIndexEnabled(): boolean {
   return projectIndexEnabled
 }
 
+/** When disabled, only the TextMate highlighting contributed by the manifest stays active. */
+export function isLanguageFeaturesEnabled(): boolean {
+  languageFeaturesEnabled ??= vscode.workspace
+    .getConfiguration(configurationSection)
+    .get<boolean>(languageFeaturesEnabledSetting, true)
+
+  return languageFeaturesEnabled
+}
+
 export function clearConfigurationCache(): void {
   folderConfigurations.clear()
   projectIndexEnabled = undefined
+  languageFeaturesEnabled = undefined
 }
 
 function getFolderConfiguration(resource: vscode.Uri): FolderConfiguration {

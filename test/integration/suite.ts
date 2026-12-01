@@ -1168,6 +1168,88 @@ export async function run(): Promise<void> {
     }
   })
 
+  await runCase('turns off every language feature but highlighting when disabled', async () => {
+    const source = [
+      "import styled from 'styled-components'",
+      'const Panel = styled.div`',
+      `  col${cursorMarker}`,
+      '  colro: red;',
+      '`',
+    ].join('\n')
+    const cursorOffset = source.indexOf(cursorMarker)
+    const document = await vscode.workspace.openTextDocument({
+      language: 'typescriptreact',
+      content: source.replace(cursorMarker, ''),
+    })
+    const configuration = vscode.workspace.getConfiguration('cssTaggedTemplates')
+    const workspaceFolder = vscode.workspace.workspaceFolders?.[0]
+    const settingsDirectory = workspaceFolder && vscode.Uri.joinPath(workspaceFolder.uri, '.vscode')
+    const settingsFile =
+      settingsDirectory && vscode.Uri.joinPath(settingsDirectory, 'settings.json')
+    const settingsDirectoryExisted = settingsDirectory
+      ? await resourceExists(settingsDirectory)
+      : true
+    const settingsFileExisted = settingsFile ? await resourceExists(settingsFile) : true
+    const previousWorkspaceValue = configuration.inspect<boolean>(
+      'languageFeatures.enabled',
+    )?.workspaceValue
+
+    try {
+      await waitForDiagnostics(
+        () => diagnosticForText(document, 'colro') !== undefined,
+        'Expected an initial CSS diagnostic',
+      )
+
+      await configuration.update(
+        'languageFeatures.enabled',
+        false,
+        vscode.ConfigurationTarget.Workspace,
+      )
+      assert.deepEqual(
+        extensionItems(await completionItemsAt(document, cursorOffset)),
+        [],
+        'Expected no CSS completion while language features are disabled',
+      )
+      assert.equal(
+        diagnosticForText(document, 'colro'),
+        undefined,
+        'Expected diagnostics to clear while language features are disabled',
+      )
+
+      await configuration.update(
+        'languageFeatures.enabled',
+        true,
+        vscode.ConfigurationTarget.Workspace,
+      )
+      assert.ok(
+        findExtensionItem(await completionItemsAt(document, cursorOffset), 'color'),
+        'Expected CSS completion after re-enabling language features',
+      )
+      await waitForDiagnostics(
+        () => diagnosticForText(document, 'colro') !== undefined,
+        'Expected diagnostics to return after re-enabling language features',
+      )
+    } finally {
+      await configuration.update(
+        'languageFeatures.enabled',
+        previousWorkspaceValue,
+        vscode.ConfigurationTarget.Workspace,
+      )
+
+      if (settingsFile && !settingsFileExisted && (await resourceExists(settingsFile))) {
+        await vscode.workspace.fs.delete(settingsFile, { useTrash: false })
+      }
+
+      if (
+        settingsDirectory &&
+        !settingsDirectoryExisted &&
+        (await resourceExists(settingsDirectory))
+      ) {
+        await vscode.workspace.fs.delete(settingsDirectory, { recursive: false, useTrash: false })
+      }
+    }
+  })
+
   await runCase('shares CSS language features with styled-components templates', async () => {
     const source = [
       "import styled from 'styled-components'",

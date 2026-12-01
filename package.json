@@ -67,6 +67,12 @@
     "configuration": {
       "title": "CSS Tagged Templates",
       "properties": {
+        "cssTaggedTemplates.languageFeatures.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "Enable language features (completion, hover, diagnostics, quick fixes, colors, folding, and the project CSS index) inside tagged templates. When disabled, only syntax highlighting remains and no language runtime is loaded."
+        },
         "cssTaggedTemplates.validate": {
           "type": "boolean",
           "default": true,
